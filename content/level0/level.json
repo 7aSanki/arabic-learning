@@ -1,0 +1,14 @@
+{
+  "id": "L0",
+  "number": 0,
+  "title": "Reading foundations",
+  "description": "From the letters to reading Al-Fatiha word by word.",
+  "units": [
+    "units/u1-shapes.json",
+    "units/u2-forms.json",
+    "units/u3-marks.json",
+    "units/u4-long-sun-hamza.json",
+    "units/u5-hard-sounds.json",
+    "units/u6-fatiha.json"
+  ]
+}

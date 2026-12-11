@@ -1,0 +1,28 @@
+{
+  "name": "arabic-reading-pwa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "content": "node scripts/build-content.mjs",
+    "validate": "node scripts/validate-content.mjs",
+    "build": "npm run content && npm run validate && vite build",
+    "db:migrate:local": "node scripts/dev.mjs --migrate-only",
+    "db:migrate:remote": "wrangler d1 migrations apply arabic-db --remote",
+    "dev": "node scripts/dev.mjs",
+    "dev:ui": "vite",
+    "test": "npm run content && vitest run",
+    "vapid": "node scripts/gen-vapid.mjs",
+    "fetch:quran": "node scripts/fetch-quran.mjs",
+    "deploy": "npm run build && wrangler pages deploy dist"
+  },
+  "dependencies": {
+    "@fontsource/amiri": "^5.0.0",
+    "@fontsource/noto-naskh-arabic": "^5.0.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0",
+    "vitest": "^3.0.0",
+    "wrangler": "^4.0.0"
+  }
+}

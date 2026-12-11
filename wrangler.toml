@@ -1,0 +1,20 @@
+name = "arabic-reading-pwa"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"
+
+[vars]
+TTS_PROVIDER = "mock"          # "mock" | "google"
+VAPID_SUBJECT = "mailto:admin@example.com"
+# VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, GOOGLE_TTS_API_KEY are secrets:
+# local -> .dev.vars (gitignored); production -> `wrangler pages secret put NAME`
+
+[[d1_databases]]
+binding = "DB"
+database_name = "arabic-db"
+database_id = "00000000-0000-0000-0000-000000000000" # replace after `wrangler d1 create arabic-db`
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "AUDIO"
+bucket_name = "arabic-audio"

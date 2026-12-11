@@ -1,0 +1,37 @@
+{
+  "id": "L0-U2",
+  "title": "The four positional forms",
+  "description": "Every letter changes shape with its position: isolated, initial, medial, final. Six letters never join forward.",
+  "lessons": [
+    {
+      "id": "L0-U2-01", "title": "Forms of the boat family and nūn, yā'", "status": "draft", "kind": "letters", "focus": "forms",
+      "intro": "At the start or middle of a word these letters shrink to a small tooth; only the dots tell them apart.",
+      "items": [{ "letter": "ba" }, { "letter": "ta" }, { "letter": "tha" }, { "letter": "nun" }, { "letter": "ya" }],
+      "pairs": [["ltr-ba", "ltr-nun"], ["ltr-ta", "ltr-ya"]]
+    },
+    {
+      "id": "L0-U2-02", "title": "Forms of the cup and teeth families", "status": "draft", "kind": "letters", "focus": "forms",
+      "intro": "The cup letters lose their bowl in the middle of a word; sīn and shīn keep their teeth.",
+      "items": [{ "letter": "jim" }, { "letter": "hha" }, { "letter": "kha" }, { "letter": "sin" }, { "letter": "shin" }],
+      "pairs": [["ltr-jim", "ltr-kha"], ["ltr-sin", "ltr-shin"]]
+    },
+    {
+      "id": "L0-U2-03", "title": "Forms of ṣād to qāf", "status": "draft", "kind": "letters", "focus": "forms",
+      "intro": "Watch 'ayn and ghayn: they close into a small filled loop in the middle of a word.",
+      "items": [{ "letter": "sad" }, { "letter": "dad" }, { "letter": "tta" }, { "letter": "zza" }, { "letter": "ayn" }, { "letter": "ghayn" }, { "letter": "fa" }, { "letter": "qaf" }],
+      "pairs": [["ltr-ayn", "ltr-ghayn"], ["ltr-fa", "ltr-qaf"]]
+    },
+    {
+      "id": "L0-U2-04", "title": "Forms of kāf, lām, mīm, hā'", "status": "draft", "kind": "letters", "focus": "forms",
+      "intro": "Hā' looks very different in each position. Kāf loses its little hamza-like mark when it joins.",
+      "items": [{ "letter": "kaf" }, { "letter": "lam" }, { "letter": "mim" }, { "letter": "ha" }],
+      "pairs": [["ltr-kaf", "ltr-lam"], ["ltr-mim", "ltr-ha"]]
+    },
+    {
+      "id": "L0-U2-05", "title": "The six letters that never join forward", "status": "draft", "kind": "letters", "focus": "forms",
+      "intro": "Alif, dāl, dhāl, rā', zāy and wāw join to the letter before them but never to the letter after. After them a word breaks.",
+      "items": [{ "letter": "alif" }, { "letter": "dal" }, { "letter": "dhal" }, { "letter": "ra" }, { "letter": "zay" }, { "letter": "waw" }],
+      "pairs": [["ltr-dal", "ltr-ra"], ["ltr-dhal", "ltr-zay"]]
+    }
+  ]
+}

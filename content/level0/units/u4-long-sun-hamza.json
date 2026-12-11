@@ -1,0 +1,51 @@
+{
+  "id": "L0-U4",
+  "title": "Long vowels, sun and moon letters, hamza",
+  "description": "Stretching vowels, the article al-, and the glottal stop.",
+  "lessons": [
+    {
+      "id": "L0-U4-01", "title": "Long vowels: ā, ī, ū", "status": "draft", "kind": "marks",
+      "intro": "Alif after fatḥa, yā' after kasra and wāw after ḍamma stretch the vowel to two beats.",
+      "trace": ["بَا", "بِي", "بُو"],
+      "items": [
+        { "id": "u4-long-ba", "ar": "بَا", "translit": "bā", "en": "long ā (fatḥa + alif)" },
+        { "id": "u4-long-bi", "ar": "بِي", "translit": "bī", "en": "long ī (kasra + yā')" },
+        { "id": "u4-long-bu", "ar": "بُو", "translit": "bū", "en": "long ū (ḍamma + wāw)" },
+        { "id": "u4-long-nama", "ar": "نَامَ", "translit": "nāma", "en": "he slept" },
+        { "id": "u4-long-din", "ar": "دِينٌ", "translit": "dīnun", "en": "religion, way of life" },
+        { "id": "u4-long-nur", "ar": "نُورٌ", "translit": "nūrun", "en": "light" }
+      ],
+      "pairs": [["u4-long-ba", "u3-fatha-ba"], ["u4-long-bi", "u4-long-bu"]]
+    },
+    {
+      "id": "L0-U4-02", "title": "Sun and moon letters", "status": "draft", "kind": "marks",
+      "intro": "With a moon letter you hear the l of al- (al-qamar). A sun letter swallows the l and is doubled (ash-shams).",
+      "trace": ["الْقَمَرُ", "الشَّمْسُ"],
+      "items": [
+        { "id": "u4-moon-qamar", "ar": "الْقَمَرُ", "translit": "al-qamaru", "en": "the moon (moon letter ق)" },
+        { "id": "u4-moon-bab", "ar": "الْبَابُ", "translit": "al-bābu", "en": "the door (moon letter ب)" },
+        { "id": "u4-moon-kitab", "ar": "الْكِتَابُ", "translit": "al-kitābu", "en": "the book (moon letter ك)" },
+        { "id": "u4-sun-shams", "ar": "الشَّمْسُ", "translit": "ash-shamsu", "en": "the sun (sun letter ش)" },
+        { "id": "u4-sun-nur", "ar": "النُّورُ", "translit": "an-nūru", "en": "the light (sun letter ن)" },
+        { "id": "u4-sun-rajul", "ar": "الرَّجُلُ", "translit": "ar-rajulu", "en": "the man (sun letter ر)" }
+      ],
+      "pairs": [["u4-moon-qamar", "u4-sun-shams"], ["u4-moon-bab", "u4-sun-nur"]]
+    },
+    {
+      "id": "L0-U4-03", "title": "Basic hamza", "status": "draft", "kind": "marks",
+      "intro": "Hamza is a glottal stop. It sits on alif, wāw or yā', or alone on the line.",
+      "trace": ["أَ", "سَأَلَ"],
+      "items": [
+        { "letter": "hamza" },
+        { "id": "u4-hamza-a", "ar": "أَ", "translit": "'a", "en": "hamza on alif with fatḥa" },
+        { "id": "u4-hamza-i", "ar": "إِ", "translit": "'i", "en": "hamza under alif with kasra" },
+        { "id": "u4-hamza-u", "ar": "أُ", "translit": "'u", "en": "hamza on alif with ḍamma" },
+        { "id": "u4-hamza-saala", "ar": "سَأَلَ", "translit": "sa'ala", "en": "he asked" },
+        { "id": "u4-hamza-bir", "ar": "بِئْرٌ", "translit": "bi'run", "en": "a well" },
+        { "id": "u4-hamza-mumin", "ar": "مُؤْمِنٌ", "translit": "mu'minun", "en": "a believer" },
+        { "id": "u4-hamza-ma", "ar": "مَاءٌ", "translit": "mā'un", "en": "water (hamza alone on the line)" }
+      ],
+      "pairs": [["u4-hamza-a", "u4-hamza-i"], ["u4-hamza-u", "u4-hamza-a"]]
+    }
+  ]
+}

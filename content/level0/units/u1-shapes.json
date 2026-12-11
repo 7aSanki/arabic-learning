@@ -1,0 +1,49 @@
+{
+  "id": "L0-U1",
+  "title": "Letters by shape",
+  "description": "Many letters share one skeleton and differ only by dots. Learn them in families.",
+  "lessons": [
+    {
+      "id": "L0-U1-01", "title": "Alif and the boat family", "status": "draft", "kind": "letters",
+      "intro": "Alif stands alone. Bā', tā' and thā' share one boat-shaped body: one dot below, two above, three above.",
+      "items": [{ "letter": "alif" }, { "letter": "ba" }, { "letter": "ta" }, { "letter": "tha" }],
+      "pairs": [["ltr-ba", "ltr-ta"], ["ltr-ta", "ltr-tha"]]
+    },
+    {
+      "id": "L0-U1-02", "title": "The cup family", "status": "draft", "kind": "letters",
+      "intro": "Jīm, ḥā' and khā' share a cup shape: a dot inside, no dot, a dot above.",
+      "items": [{ "letter": "jim" }, { "letter": "hha" }, { "letter": "kha" }],
+      "pairs": [["ltr-jim", "ltr-hha"], ["ltr-hha", "ltr-kha"]]
+    },
+    {
+      "id": "L0-U1-03", "title": "The small corners: dāl, dhāl, rā', zāy", "status": "draft", "kind": "letters",
+      "intro": "Dāl and dhāl are an angled corner; rā' and zāy are a falling curve. One dot above makes the second of each pair.",
+      "items": [{ "letter": "dal" }, { "letter": "dhal" }, { "letter": "ra" }, { "letter": "zay" }],
+      "pairs": [["ltr-dal", "ltr-dhal"], ["ltr-ra", "ltr-zay"]]
+    },
+    {
+      "id": "L0-U1-04", "title": "Teeth and loops: sīn, shīn, ṣād, ḍād", "status": "draft", "kind": "letters",
+      "intro": "Sīn has three small teeth; shīn adds three dots. Ṣād has a flat loop; ḍād adds one dot.",
+      "items": [{ "letter": "sin" }, { "letter": "shin" }, { "letter": "sad" }, { "letter": "dad" }],
+      "pairs": [["ltr-sin", "ltr-shin"], ["ltr-sad", "ltr-dad"]]
+    },
+    {
+      "id": "L0-U1-05", "title": "Tall loops and open mouths: ṭā', ẓā', 'ayn, ghayn", "status": "draft", "kind": "letters",
+      "intro": "Ṭā' and ẓā' are a loop with a tall stroke. 'Ayn and ghayn open like a mouth; ghayn has a dot.",
+      "items": [{ "letter": "tta" }, { "letter": "zza" }, { "letter": "ayn" }, { "letter": "ghayn" }],
+      "pairs": [["ltr-tta", "ltr-zza"], ["ltr-ayn", "ltr-ghayn"]]
+    },
+    {
+      "id": "L0-U1-06", "title": "Fā', qāf, kāf, lām", "status": "draft", "kind": "letters",
+      "intro": "Fā' has one dot and a shallow tail; qāf has two dots and a deep bowl. Kāf and lām stand tall.",
+      "items": [{ "letter": "fa" }, { "letter": "qaf" }, { "letter": "kaf" }, { "letter": "lam" }],
+      "pairs": [["ltr-fa", "ltr-qaf"], ["ltr-kaf", "ltr-lam"]]
+    },
+    {
+      "id": "L0-U1-07", "title": "Mīm, nūn, hā', wāw, yā'", "status": "draft", "kind": "letters",
+      "intro": "The last five letters. Nūn is a bowl with a dot; yā' has two dots below when it joins.",
+      "items": [{ "letter": "mim" }, { "letter": "nun" }, { "letter": "ha" }, { "letter": "waw" }, { "letter": "ya" }],
+      "pairs": [["ltr-nun", "ltr-ya"], ["ltr-waw", "ltr-mim"]]
+    }
+  ]
+}

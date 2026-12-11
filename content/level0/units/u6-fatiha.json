@@ -1,0 +1,27 @@
+{
+  "id": "L0-U6",
+  "title": "Bismillah and Al-Fatiha",
+  "description": "Read the opening of the Qur'an word by word. Text is Uthmani script imported from the Quran.com API; it is not typed by hand.",
+  "lessons": [
+    {
+      "id": "L0-U6-01", "title": "Bismillah", "status": "draft", "kind": "quran",
+      "intro": "The words said before reading: In the name of Allah, the Most Gracious, the Most Merciful.",
+      "quran": { "surah": 1, "from": 1, "to": 1 }
+    },
+    {
+      "id": "L0-U6-02", "title": "Al-Fatiha, verses 2–4", "status": "draft", "kind": "quran",
+      "intro": "Praise, mercy and the Day of Judgement.",
+      "quran": { "surah": 1, "from": 2, "to": 4 }
+    },
+    {
+      "id": "L0-U6-03", "title": "Al-Fatiha, verses 5–6", "status": "draft", "kind": "quran",
+      "intro": "Worship, asking for help, and asking for guidance.",
+      "quran": { "surah": 1, "from": 5, "to": 6 }
+    },
+    {
+      "id": "L0-U6-04", "title": "Al-Fatiha, verse 7", "status": "draft", "kind": "quran",
+      "intro": "The path of those who have been blessed.",
+      "quran": { "surah": 1, "from": 7, "to": 7 }
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "L0-U3",
+  "title": "Short vowels and marks",
+  "description": "Harakat give letters their short vowels; sukun, shadda and tanween complete the picture.",
+  "lessons": [
+    {
+      "id": "L0-U3-01", "title": "Fatḥa — a short 'a'", "status": "draft", "kind": "marks",
+      "intro": "A small slanted stroke above the letter: fatḥa, a short 'a'.",
+      "trace": ["بَ", "كَتَبَ"],
+      "items": [
+        { "id": "u3-fatha-ba", "ar": "بَ", "translit": "ba", "en": "bā' with fatḥa" },
+        { "id": "u3-fatha-ta", "ar": "تَ", "translit": "ta", "en": "tā' with fatḥa" },
+        { "id": "u3-fatha-na", "ar": "نَ", "translit": "na", "en": "nūn with fatḥa" },
+        { "id": "u3-fatha-kataba", "ar": "كَتَبَ", "translit": "kataba", "en": "he wrote" },
+        { "id": "u3-fatha-dhahaba", "ar": "ذَهَبَ", "translit": "dhahaba", "en": "he went" }
+      ],
+      "pairs": [["u3-fatha-ba", "u3-fatha-ta"], ["u3-fatha-kataba", "u3-fatha-dhahaba"]]
+    },
+    {
+      "id": "L0-U3-02", "title": "Kasra — a short 'i'", "status": "draft", "kind": "marks",
+      "intro": "A small stroke below the letter: kasra, a short 'i'.",
+      "trace": ["بِ", "مِ"],
+      "items": [
+        { "id": "u3-kasra-bi", "ar": "بِ", "translit": "bi", "en": "bā' with kasra" },
+        { "id": "u3-kasra-mi", "ar": "مِ", "translit": "mi", "en": "mīm with kasra" },
+        { "id": "u3-kasra-si", "ar": "سِ", "translit": "si", "en": "sīn with kasra" },
+        { "id": "u3-kasra-ilm", "ar": "عِلْمٌ", "translit": "'ilmun", "en": "knowledge" },
+        { "id": "u3-kasra-ibil", "ar": "إِبِلٌ", "translit": "ibilun", "en": "camels" }
+      ],
+      "pairs": [["u3-kasra-bi", "u3-fatha-ba"], ["u3-kasra-mi", "u3-kasra-si"]]
+    },
+    {
+      "id": "L0-U3-03", "title": "Ḍamma — a short 'u'", "status": "draft", "kind": "marks",
+      "intro": "A small wāw-like curl above the letter: ḍamma, a short 'u'.",
+      "trace": ["بُ", "كُتُبٌ"],
+      "items": [
+        { "id": "u3-damma-bu", "ar": "بُ", "translit": "bu", "en": "bā' with ḍamma" },
+        { "id": "u3-damma-ku", "ar": "كُ", "translit": "ku", "en": "kāf with ḍamma" },
+        { "id": "u3-damma-du", "ar": "دُ", "translit": "du", "en": "dāl with ḍamma" },
+        { "id": "u3-damma-kutub", "ar": "كُتُبٌ", "translit": "kutubun", "en": "books" },
+        { "id": "u3-damma-umm", "ar": "أُذُنٌ", "translit": "udhunun", "en": "ear" }
+      ],
+      "pairs": [["u3-damma-bu", "u3-kasra-bi"], ["u3-damma-ku", "u3-damma-du"]]
+    },
+    {
+      "id": "L0-U3-04", "title": "Sukūn — no vowel", "status": "draft", "kind": "marks",
+      "intro": "A small circle above the letter: sukūn. The letter is said with no vowel after it.",
+      "trace": ["مِنْ", "قُلْ"],
+      "items": [
+        { "id": "u3-sukun-min", "ar": "مِنْ", "translit": "min", "en": "from" },
+        { "id": "u3-sukun-qul", "ar": "قُلْ", "translit": "qul", "en": "say!" },
+        { "id": "u3-sukun-lam", "ar": "لَمْ", "translit": "lam", "en": "did not" },
+        { "id": "u3-sukun-hal", "ar": "هَلْ", "translit": "hal", "en": "is …? (question word)" },
+        { "id": "u3-sukun-bint", "ar": "بِنْتٌ", "translit": "bintun", "en": "girl" }
+      ],
+      "pairs": [["u3-sukun-min", "u3-sukun-lam"], ["u3-sukun-qul", "u3-sukun-hal"]]
+    },
+    {
+      "id": "L0-U3-05", "title": "Shadda — a doubled letter", "status": "draft", "kind": "marks",
+      "intro": "A small 'w' shape above the letter: shadda. Hold the letter twice as long — the first half has sukūn.",
+      "trace": ["رَبٌّ", "أُمٌّ"],
+      "items": [
+        { "id": "u3-shadda-rabb", "ar": "رَبٌّ", "translit": "rabbun", "en": "Lord" },
+        { "id": "u3-shadda-umm", "ar": "أُمٌّ", "translit": "ummun", "en": "mother" },
+        { "id": "u3-shadda-jadda", "ar": "جَدَّةٌ", "translit": "jaddatun", "en": "grandmother" },
+        { "id": "u3-shadda-darasa", "ar": "دَرَّسَ", "translit": "darrasa", "en": "he taught" },
+        { "id": "u3-shadda-darasa1", "ar": "دَرَسَ", "translit": "darasa", "en": "he studied" }
+      ],
+      "pairs": [["u3-shadda-darasa", "u3-shadda-darasa1"], ["u3-shadda-rabb", "u3-shadda-umm"]]
+    },
+    {
+      "id": "L0-U3-06", "title": "Tanwīn — the 'n' ending", "status": "draft", "kind": "marks",
+      "intro": "A doubled vowel mark at the end of a word: tanwīn. Say the vowel, then a light 'n': -un, -an, -in.",
+      "trace": ["كِتَابٌ", "كِتَابًا"],
+      "items": [
+        { "id": "u3-tanwin-kitabun", "ar": "كِتَابٌ", "translit": "kitābun", "en": "a book (subject)" },
+        { "id": "u3-tanwin-kitaban", "ar": "كِتَابًا", "translit": "kitāban", "en": "a book (object)" },
+        { "id": "u3-tanwin-kitabin", "ar": "كِتَابٍ", "translit": "kitābin", "en": "of a book" },
+        { "id": "u3-tanwin-baytun", "ar": "بَيْتٌ", "translit": "baytun", "en": "a house" },
+        { "id": "u3-tanwin-qalaman", "ar": "قَلَمًا", "translit": "qalaman", "en": "a pen (object)" }
+      ],
+      "pairs": [["u3-tanwin-kitabun", "u3-tanwin-kitabin"], ["u3-tanwin-kitaban", "u3-tanwin-kitabun"]]
+    }
+  ]
+}

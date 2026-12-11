@@ -1,0 +1,91 @@
+{
+  "id": "L0-U5",
+  "title": "Hard-sound drills",
+  "description": "Sound pairs that English speakers often merge. Hear the difference, then make it.",
+  "lessons": [
+    {
+      "id": "L0-U5-01", "title": "ح or ه", "status": "draft", "kind": "drill",
+      "intro": "ه is a light English h. ح is squeezed from the middle of the throat, like fogging a mirror hard.",
+      "trace": ["ح", "ه"],
+      "items": [
+        { "id": "u5-hh-syl", "ar": "حَ", "translit": "ḥa", "en": "ḥā' (throat h)" },
+        { "id": "u5-h-syl", "ar": "هَ", "translit": "ha", "en": "hā' (light h)" },
+        { "id": "u5-hh-word", "ar": "حَبٌّ", "translit": "ḥabbun", "en": "grain, seeds" },
+        { "id": "u5-h-word", "ar": "هَبَّ", "translit": "habba", "en": "(the wind) blew" }
+      ],
+      "pairs": [["u5-hh-syl", "u5-h-syl"], ["u5-hh-word", "u5-h-word"]]
+    },
+    {
+      "id": "L0-U5-02", "title": "ع or ء", "status": "draft", "kind": "drill",
+      "intro": "ء is a clean stop. ع is voiced and tight in the throat — the throat narrows while you keep sounding.",
+      "trace": ["ع", "أ"],
+      "items": [
+        { "id": "u5-ayn-syl", "ar": "عَ", "translit": "'a", "en": "'ayn" },
+        { "id": "u5-hamza-syl", "ar": "أَ", "translit": "'a", "en": "hamza" },
+        { "id": "u5-ayn-word", "ar": "عَلِمَ", "translit": "'alima", "en": "he knew" },
+        { "id": "u5-hamza-word", "ar": "أَلِمَ", "translit": "'alima", "en": "he felt pain" }
+      ],
+      "pairs": [["u5-ayn-syl", "u5-hamza-syl"], ["u5-ayn-word", "u5-hamza-word"]]
+    },
+    {
+      "id": "L0-U5-03", "title": "ق or ك", "status": "draft", "kind": "drill",
+      "intro": "ك is an English k. ق is further back, where you swallow — deeper and rounder.",
+      "trace": ["ق", "ك"],
+      "items": [
+        { "id": "u5-qaf-syl", "ar": "قَ", "translit": "qa", "en": "qāf (deep k)" },
+        { "id": "u5-kaf-syl", "ar": "كَ", "translit": "ka", "en": "kāf (English k)" },
+        { "id": "u5-qaf-word", "ar": "قَلْبٌ", "translit": "qalbun", "en": "heart" },
+        { "id": "u5-kaf-word", "ar": "كَلْبٌ", "translit": "kalbun", "en": "dog" }
+      ],
+      "pairs": [["u5-qaf-syl", "u5-kaf-syl"], ["u5-qaf-word", "u5-kaf-word"]]
+    },
+    {
+      "id": "L0-U5-04", "title": "ص or س", "status": "draft", "kind": "drill",
+      "intro": "س is a light s. ص is heavy: lower the back of the tongue and the vowel after it darkens.",
+      "trace": ["ص", "س"],
+      "items": [
+        { "id": "u5-sad-syl", "ar": "صَ", "translit": "ṣa", "en": "ṣād (heavy s)" },
+        { "id": "u5-sin-syl", "ar": "سَ", "translit": "sa", "en": "sīn (light s)" },
+        { "id": "u5-sad-word", "ar": "صَيْفٌ", "translit": "ṣayfun", "en": "summer" },
+        { "id": "u5-sin-word", "ar": "سَيْفٌ", "translit": "sayfun", "en": "sword" }
+      ],
+      "pairs": [["u5-sad-syl", "u5-sin-syl"], ["u5-sad-word", "u5-sin-word"]]
+    },
+    {
+      "id": "L0-U5-05", "title": "ض or د", "status": "draft", "kind": "drill",
+      "intro": "د is a light d. ض is heavy, made with the sides of the tongue against the upper molars.",
+      "trace": ["ض", "د"],
+      "items": [
+        { "id": "u5-dad-syl", "ar": "ضَ", "translit": "ḍa", "en": "ḍād (heavy d)" },
+        { "id": "u5-dal-syl", "ar": "دَ", "translit": "da", "en": "dāl (light d)" },
+        { "id": "u5-dad-word", "ar": "ضَرْبٌ", "translit": "ḍarbun", "en": "a blow, hitting" },
+        { "id": "u5-dal-word", "ar": "دَرْبٌ", "translit": "darbun", "en": "a path" }
+      ],
+      "pairs": [["u5-dad-syl", "u5-dal-syl"], ["u5-dad-word", "u5-dal-word"]]
+    },
+    {
+      "id": "L0-U5-06", "title": "ط or ت", "status": "draft", "kind": "drill",
+      "intro": "ت is a light t. ط is heavy: press the tongue flat and the vowel goes darker.",
+      "trace": ["ط", "ت"],
+      "items": [
+        { "id": "u5-tta-syl", "ar": "طَ", "translit": "ṭa", "en": "ṭā' (heavy t)" },
+        { "id": "u5-ta-syl", "ar": "تَ", "translit": "ta", "en": "tā' (light t)" },
+        { "id": "u5-tta-word", "ar": "طِينٌ", "translit": "ṭīnun", "en": "clay" },
+        { "id": "u5-ta-word", "ar": "تِينٌ", "translit": "tīnun", "en": "figs" }
+      ],
+      "pairs": [["u5-tta-syl", "u5-ta-syl"], ["u5-tta-word", "u5-ta-word"]]
+    },
+    {
+      "id": "L0-U5-07", "title": "ظ or ذ", "status": "draft", "kind": "drill",
+      "intro": "ذ is the 'th' of 'this'. ظ is the same sound made heavy.",
+      "trace": ["ظ", "ذ"],
+      "items": [
+        { "id": "u5-zza-syl", "ar": "ظَ", "translit": "ẓa", "en": "ẓā' (heavy th)" },
+        { "id": "u5-dhal-syl", "ar": "ذَ", "translit": "dha", "en": "dhāl (light th)" },
+        { "id": "u5-zza-word", "ar": "ظَلَّ", "translit": "ẓalla", "en": "he remained" },
+        { "id": "u5-dhal-word", "ar": "ذَلَّ", "translit": "dhalla", "en": "he was humbled" }
+      ],
+      "pairs": [["u5-zza-syl", "u5-dhal-syl"], ["u5-zza-word", "u5-dhal-word"]]
+    }
+  ]
+}
