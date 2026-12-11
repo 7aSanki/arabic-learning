@@ -331,6 +331,7 @@ const AUDIO_TYPES = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'm
 async function uploadRecording(ctx, itemId) {
   const mentor = requireUser(ctx, 'mentor');
   if (!getItem(itemId)) throw new HttpError(404, 'Unknown item');
+  if (!ctx.env.AUDIO) throw new HttpError(503, 'Recording storage (R2) is not set up on this server yet');
   const type = (ctx.request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const ext = AUDIO_TYPES[type];
   if (!ext) throw new HttpError(415, 'Upload an audio file (webm, ogg, mp3, m4a, wav or aac)');
@@ -352,7 +353,7 @@ async function deleteRecording(ctx, itemId) {
   const mentor = requireUser(ctx, 'mentor');
   const old = await ctx.env.DB.prepare('SELECT r2_key FROM audio_recordings WHERE item_id = ? AND mentor_id = ?').bind(itemId, mentor.id).first();
   if (old) {
-    await ctx.env.AUDIO.delete(old.r2_key);
+    await ctx.env.AUDIO?.delete(old.r2_key);
     await ctx.env.DB.prepare('DELETE FROM audio_recordings WHERE item_id = ? AND mentor_id = ?').bind(itemId, mentor.id).run();
   }
   return json({ ok: true });
@@ -387,7 +388,7 @@ async function getAudio(ctx, itemId) {
     const mentorId = ctx.user.role === 'mentor' ? ctx.user.id : (await mentorOf(ctx, ctx.user.id))?.id;
     if (mentorId) {
       const rec = await ctx.env.DB.prepare('SELECT * FROM audio_recordings WHERE item_id = ? AND mentor_id = ?').bind(itemId, mentorId).first();
-      const obj = rec && (await ctx.env.AUDIO.get(rec.r2_key));
+      const obj = rec && ctx.env.AUDIO && (await ctx.env.AUDIO.get(rec.r2_key));
       if (obj) return streamObject(obj, 'mentor', rec.content_type);
     }
   }
@@ -395,14 +396,15 @@ async function getAudio(ctx, itemId) {
   if (item.audioUrl && forced !== 'tts') {
     return new Response(null, { status: 302, headers: { location: item.audioUrl, 'x-audio-source': 'url' } });
   }
-  // 3. TTS, cached in R2
+  // 3. TTS, cached in R2 (served uncached if the R2 binding is missing)
   const text = item.tts || item.ar;
   const provider = getTtsProvider(ctx.env, ctx.fetch);
   const key = ttsCacheKey(provider, await sha256Hex(text));
-  const cached = await ctx.env.AUDIO.get(key);
+  const bucket = ctx.env.AUDIO;
+  const cached = bucket && (await bucket.get(key));
   if (cached) return streamObject(cached, 'tts-cache', provider.contentType);
   const bytes = await provider.synthesize(text);
-  await ctx.env.AUDIO.put(key, bytes, { httpMetadata: { contentType: provider.contentType }, customMetadata: { text } });
+  if (bucket) await bucket.put(key, bytes, { httpMetadata: { contentType: provider.contentType }, customMetadata: { text } });
   return new Response(bytes, {
     headers: { 'content-type': provider.contentType, 'cache-control': 'public, max-age=31536000, immutable', 'x-audio-source': `tts-new:${provider.id}` },
   });

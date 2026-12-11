@@ -76,9 +76,24 @@ Bindings (in `wrangler.toml`): `DB` → D1 database `arabic-db`; `AUDIO` → R2 
 With no TTS key the **mock provider** returns a soft tone so the whole audio path (synthesis →
 R2 cache → playback at 1× / 0.75×) works end to end.
 
-## Deploy to Cloudflare
+## Production
 
-These steps need your Cloudflare account, so they were **not run** in this build:
+- **Live:** https://arabic-learning-ep9.pages.dev (Cloudflare Pages project `arabic-learning`)
+- **D1:** `arabic-db` created and migrated; bound in `[env.production]` in `wrangler.toml`.
+- **Web Push:** production VAPID keys are stored as Pages secrets (not in the repo).
+- **R2:** not enabled on the account yet. Until it is, TTS is served uncached and mentor
+  recording uploads answer 503. To finish: Cloudflare dashboard → R2 → enable, then
+  `npx wrangler r2 bucket create arabic-audio`, uncomment `[[env.production.r2_buckets]]`
+  in `wrangler.toml`, and push.
+- **Automatic deploys:** `.github/workflows/deploy.yml` tests every push and PR, and deploys
+  `main`. It needs one repository secret, `CLOUDFLARE_API_TOKEN` (Cloudflare dashboard →
+  My Profile → API Tokens → Create token with **Cloudflare Pages: Edit** and **D1: Edit**);
+  the account ID is already set as the repo variable `CLOUDFLARE_ACCOUNT_ID`. Until the token
+  is added, the deploy job only prints a warning.
+
+## Deploy to Cloudflare from scratch
+
+For a fresh account (the production setup above already did these):
 
 ```powershell
 npx wrangler login

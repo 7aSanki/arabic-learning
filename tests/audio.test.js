@@ -85,3 +85,17 @@ describe('audio pipeline (§6.1)', () => {
     expect(wav.length).toBe(44 + v.getUint32(40, true));
   });
 });
+
+describe('without an R2 binding (R2 not enabled yet)', () => {
+  it('still serves TTS (uncached) and refuses uploads with 503', async () => {
+    const app = createApp();
+    delete app.env.AUDIO;
+    const { mentor, learner } = await app.linkPair();
+    const r = await learner.get('/api/audio/ltr-ba');
+    expect(r.status).toBe(200);
+    expect(r.res.headers.get('x-audio-source')).toBe('tts-new:mock');
+    const up = await mentor.post('/api/audio/ltr-ba', { raw: new Uint8Array([1, 2]), headers: { 'content-type': 'audio/webm' } });
+    expect(up.status).toBe(503);
+    expect((await app.request('GET', '/api/health')).data.bindings).toEqual({ DB: true, AUDIO: false });
+  });
+});

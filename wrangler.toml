@@ -1,4 +1,4 @@
-name = "arabic-reading-pwa"
+name = "arabic-learning"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "dist"
@@ -12,9 +12,27 @@ VAPID_SUBJECT = "mailto:admin@example.com"
 [[d1_databases]]
 binding = "DB"
 database_name = "arabic-db"
-database_id = "00000000-0000-0000-0000-000000000000" # replace after `wrangler d1 create arabic-db`
+database_id = "bf6dd6ce-f576-4745-8079-4f57e29e1238"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "AUDIO"
 bucket_name = "arabic-audio"
+
+# Production on Cloudflare Pages. R2 is not enabled on the account yet, so the
+# AUDIO binding is left out here; the app then serves TTS uncached and pauses
+# recording uploads. After enabling R2 and creating the bucket, uncomment it.
+[env.production]
+[env.production.vars]
+TTS_PROVIDER = "mock"
+VAPID_SUBJECT = "https://arabic-learning-ep9.pages.dev"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "arabic-db"
+database_id = "bf6dd6ce-f576-4745-8079-4f57e29e1238"
+migrations_dir = "migrations"
+
+# [[env.production.r2_buckets]]
+# binding = "AUDIO"
+# bucket_name = "arabic-audio"
