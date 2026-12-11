@@ -86,15 +86,14 @@ R2 cache → playback at 1× / 0.75×) works end to end.
 - **Rate limits** on sign-in, invite-code linking and invite creation; **CSP**, HSTS,
   anti-framing and other headers in `public/_headers`.
 
-### Firebase console steps (need you)
+### Firebase setup
 
-1. **Authorized domains:** Authentication → Settings → Authorized domains → add
-   `arabic-learning-ep9.pages.dev` (and any custom domain later). Until then, sign-in on the live
-   site fails with `auth/unauthorized-domain`; `localhost` already works.
+1. **Authorized domains** include `arabic-learning-ep9.pages.dev`; add any custom domain later
+   (Authentication → Settings → Authorized domains).
 2. Google and email/password sign-in are already enabled.
-3. **Restrict the API key:** Google Cloud console → APIs & Services → Credentials → the
-   "Browser key" → Website restrictions: `https://arabic-learning-ep9.pages.dev/*` and
-   `http://localhost:*/*`.
+3. The browser API key is **restricted** to `arabic-learning-ep9.pages.dev` (and its preview
+   subdomains), `arabiclearning-48ab0.firebaseapp.com`, and `localhost:8788` / `localhost:5173`.
+   Add any new domain there (Google Cloud → APIs & Services → Credentials) before using it.
 4. Optional, recommended: **Authentication → Settings → User account linking**: keep "one account
    per email"; and turn on **email enumeration protection**.
 
