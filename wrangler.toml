@@ -20,9 +20,7 @@ migrations_dir = "migrations"
 binding = "AUDIO"
 bucket_name = "arabic-audio"
 
-# Production on Cloudflare Pages. R2 is not enabled on the account yet, so the
-# AUDIO binding is left out here; the app then serves TTS uncached and pauses
-# recording uploads. After enabling R2 and creating the bucket, uncomment it.
+# Production on Cloudflare Pages.
 [env.production]
 [env.production.vars]
 FIREBASE_PROJECT_ID = "arabiclearning-48ab0"
@@ -35,6 +33,6 @@ database_name = "arabic-db"
 database_id = "bf6dd6ce-f576-4745-8079-4f57e29e1238"
 migrations_dir = "migrations"
 
-# [[env.production.r2_buckets]]
-# binding = "AUDIO"
-# bucket_name = "arabic-audio"
+[[env.production.r2_buckets]]
+binding = "AUDIO"
+bucket_name = "arabic-audio"

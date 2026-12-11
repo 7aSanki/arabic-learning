@@ -91,8 +91,7 @@ R2 cache → playback at 1× / 0.75×) works end to end.
 1. **Authorized domains:** Authentication → Settings → Authorized domains → add
    `arabic-learning-ep9.pages.dev` (and any custom domain later). Until then, sign-in on the live
    site fails with `auth/unauthorized-domain`; `localhost` already works.
-2. **Google sign-in:** Authentication → Sign-in method → Google → Enable (pick a support email).
-   Email/password is already enabled.
+2. Google and email/password sign-in are already enabled.
 3. **Restrict the API key:** Google Cloud console → APIs & Services → Credentials → the
    "Browser key" → Website restrictions: `https://arabic-learning-ep9.pages.dev/*` and
    `http://localhost:*/*`.
@@ -104,15 +103,10 @@ R2 cache → playback at 1× / 0.75×) works end to end.
 - **Live:** https://arabic-learning-ep9.pages.dev (Cloudflare Pages project `arabic-learning`)
 - **D1:** `arabic-db` created and migrated; bound in `[env.production]` in `wrangler.toml`.
 - **Web Push:** production VAPID keys are stored as Pages secrets (not in the repo).
-- **R2:** not enabled on the account yet. Until it is, TTS is served uncached and mentor
-  recording uploads answer 503. To finish: Cloudflare dashboard → R2 → enable, then
-  `npx wrangler r2 bucket create arabic-audio`, uncomment `[[env.production.r2_buckets]]`
-  in `wrangler.toml`, and push.
+- **R2:** bucket `arabic-audio`, bound as `AUDIO` (mentor recordings and the TTS cache).
 - **Automatic deploys:** `.github/workflows/deploy.yml` tests every push and PR, and deploys
-  `main`. It needs one repository secret, `CLOUDFLARE_API_TOKEN` (Cloudflare dashboard →
-  My Profile → API Tokens → Create token with **Cloudflare Pages: Edit** and **D1: Edit**);
-  the account ID is already set as the repo variable `CLOUDFLARE_ACCOUNT_ID`. Until the token
-  is added, the deploy job only prints a warning.
+  `main`. It uses the repository secret `CLOUDFLARE_API_TOKEN` (Pages: Edit, D1: Edit) and the repo
+  variable `CLOUDFLARE_ACCOUNT_ID`, both set.
 
 ## Deploy to Cloudflare from scratch
 
