@@ -1,12 +1,14 @@
 {
   "source": {
     "name": "Quran.com API v4 (Quran Foundation)",
-    "url": "https://api.quran.com/api/v4/verses/by_chapter/1?words=true&word_fields=text_uthmani&fields=text_uthmani&translations=20&per_page=300",
+    "url": "https://api.quran.com/api/v4/verses/by_chapter/1?words=true&word_fields=text_uthmani&fields=text_uthmani&translations=20,35&per_page=300",
     "script": "Uthmani (text_uthmani)",
     "wordTranslation": "Quran.com word-by-word English",
     "verseTranslation": "Saheeh International (translation id 20)",
+    "verseTranslationJa": "Ryoichi Mita (translation id 35)",
+    "verseTafsirAr": "Tafsir al-Muyassar (tafsir id 16)",
     "wordAudio": "https://audio.qurancdn.com/wbw/",
-    "fetchedAt": "2026-12-11T01:42:40.172Z"
+    "fetchedAt": "2026-12-11T02:52:16.091Z"
   },
   "surah": {
     "number": 1,
@@ -19,6 +21,7 @@
       "key": "1:1",
       "textUthmani": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
       "translation": "In the name of Allāh, the Entirely Merciful, the Especially Merciful.",
+      "translationJa": "慈悲あまねく慈愛深きアッラーの御名において。",
       "words": [
         {
           "position": 1,
@@ -48,12 +51,14 @@
           "transliteration": "l-raḥīmi",
           "audioUrl": "https://audio.qurancdn.com/wbw/001_001_004.mp3"
         }
-      ]
+      ],
+      "tafsirAr": "أبتدئ قراءة القرآن باسم الله مستعينا به، (اللهِ) علم على الرب -تبارك وتعالى- المعبود بحق دون سواه، وهو أخص أسماء الله تعالى، ولا يسمى به غيره سبحانه. (الرَّحْمَنِ) ذي الرحمة العامة الذي وسعت رحمته جميع الخلق، (الرَّحِيمِ) بالمؤمنين، وهما اسمان من أسمائه تعالى، يتضمنان إثبات صفة الرحمة لله تعالى كما يليق بجلاله."
     },
     {
       "key": "1:2",
       "textUthmani": "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ",
       "translation": "[All] praise is [due] to Allāh, Lord of the worlds -",
+      "translationJa": "万有の主，アッラーにこそ凡ての称讃あれ，",
       "words": [
         {
           "position": 1,
@@ -83,12 +88,14 @@
           "transliteration": "l-ʿālamīna",
           "audioUrl": "https://audio.qurancdn.com/wbw/001_002_004.mp3"
         }
-      ]
+      ],
+      "tafsirAr": "الثناء على الله بصفاته التي كلُّها أوصاف كمال، وبنعمه الظاهرة والباطنة، الدينية والدنيوية، وفي ضمنه أَمْرٌ لعباده أن يحمدوه، فهو المستحق له وحده، وهو سبحانه المنشئ للخلق، القائم بأمورهم، المربي لجميع خلقه بنعمه، ولأوليائه بالإيمان والعمل الصالح."
     },
     {
       "key": "1:3",
       "textUthmani": "ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
       "translation": "The Entirely Merciful, the Especially Merciful,",
+      "translationJa": "慈悲あまねく慈愛深き御方，",
       "words": [
         {
           "position": 1,
@@ -104,12 +111,14 @@
           "transliteration": "l-raḥīmi",
           "audioUrl": "https://audio.qurancdn.com/wbw/001_003_002.mp3"
         }
-      ]
+      ],
+      "tafsirAr": "(الرَّحْمَنِ) ذي الرحمة العامة الذي وسعت رحمته جميع الخلق، (الرَّحِيمِ) ، بالمؤمنين، وهما اسمان من أسماء الله تعالى."
     },
     {
       "key": "1:4",
       "textUthmani": "مَـٰلِكِ يَوْمِ ٱلدِّينِ",
       "translation": "Sovereign of the Day of Recompense.",
+      "translationJa": "最後の審きの日の主宰者に。",
       "words": [
         {
           "position": 1,
@@ -132,12 +141,14 @@
           "transliteration": "l-dīni",
           "audioUrl": "https://audio.qurancdn.com/wbw/001_004_003.mp3"
         }
-      ]
+      ],
+      "tafsirAr": "وهو سبحانه وحده مالك يوم القيامة، وهو يوم الجزاء على الأعمال. وفي قراءة المسلم لهذه الآية في كل ركعة من صلواته تذكير له باليوم الآخر، وحثٌّ له على الاستعداد بالعمل الصالح، والكف عن المعاصي والسيئات."
     },
     {
       "key": "1:5",
       "textUthmani": "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
       "translation": "It is You we worship and You we ask for help.",
+      "translationJa": "わたしたちはあなたにのみ崇め仕え，あなたにのみ御助けを請い願う。",
       "words": [
         {
           "position": 1,
@@ -167,12 +178,14 @@
           "transliteration": "nastaʿīnu",
           "audioUrl": "https://audio.qurancdn.com/wbw/001_005_004.mp3"
         }
-      ]
+      ],
+      "tafsirAr": "إنا نخصك وحدك بالعبادة، ونستعين بك وحدك في جميع أمورنا، فالأمر كله بيدك، لا يملك منه أحد مثقال ذرة. وفي هذه الآية دليل على أن العبد لا يجوز له أن يصرف شيئًا من أنواع العبادة كالدعاء والاستغاثة والذبح والطواف إلا لله وحده، وفيها شفاء القلوب من داء التعلق بغير الله، ومن أمراض الرياء والعجب، والكبرياء."
     },
     {
       "key": "1:6",
       "textUthmani": "ٱهْدِنَا ٱلصِّرَٰطَ ٱلْمُسْتَقِيمَ",
       "translation": "Guide us to the straight path -",
+      "translationJa": "わたしたちを正しい道に導きたまえ，",
       "words": [
         {
           "position": 1,
@@ -195,12 +208,14 @@
           "transliteration": "l-mus'taqīma",
           "audioUrl": "https://audio.qurancdn.com/wbw/001_006_003.mp3"
         }
-      ]
+      ],
+      "tafsirAr": "دُلَّنا، وأرشدنا، ووفقنا إلى الطريق المستقيم، وثبتنا عليه حتى نلقاك، وهو الإسلام، الذي هو الطريق الواضح الموصل إلى رضوان الله وإلى جنته، الذي دلّ عليه خاتم رسله وأنبيائه محمد صلى الله عليه وسلم، فلا سبيل إلى سعادة العبد إلا بالاستقامة عليه."
     },
     {
       "key": "1:7",
       "textUthmani": "صِرَٰطَ ٱلَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ ٱلْمَغْضُوبِ عَلَيْهِمْ وَلَا ٱلضَّآلِّينَ",
       "translation": "The path of those upon whom You have bestowed favor, not of those who have earned [Your] anger or of those who are astray.",
+      "translationJa": "あなたが御恵みを下された人々の道に，あなたの怒りを受けし者，また踏み迷える人々の道ではなく。",
       "words": [
         {
           "position": 1,
@@ -265,7 +280,8 @@
           "transliteration": "l-ḍālīna",
           "audioUrl": "https://audio.qurancdn.com/wbw/001_007_009.mp3"
         }
-      ]
+      ],
+      "tafsirAr": "طريق الذين أنعمت عليهم من النبيين والصدِّيقين والشهداء والصالحين، فهم أهل الهداية والاستقامة، ولا تجعلنا ممن سلك طريق المغضوب عليهم، الذين عرفوا الحق ولم يعملوا به، وهم اليهود، ومن كان على شاكلتهم، والضالين، وهم الذين لم يهتدوا عن جهل منهم، فضلوا الطريق، وهم النصارى، ومن اتبع سنتهم. وفي هذا الدعاء شفاء لقلب المسلم من مرض الجحود والجهل والضلال، ودلالة على أن أعظم نعمة على الإطلاق هي نعمة الإسلام، فمن كان أعرف للحق وأتبع له، كان أولى بالصراط المستقيم، ولا ريب أن أصحاب رسول الله صلى الله عليه وسلم هم أولى الناس بذلك بعد الأنبياء عليهم السلام، فدلت الآية على فضلهم، وعظيم منزلتهم، رضي الله عنهم."
     }
   ]
 }

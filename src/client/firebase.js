@@ -23,22 +23,8 @@ export const auth = initializeAuth(app, {
   persistence: browserSessionPersistence,
   popupRedirectResolver: browserPopupRedirectResolver,
 });
-auth.useDeviceLanguage();
+export const setAuthLanguage = (lang) => { auth.languageCode = lang; };
 
-const FRIENDLY = {
-  'auth/invalid-credential': 'Email or password is incorrect.',
-  'auth/wrong-password': 'Email or password is incorrect.',
-  'auth/user-not-found': 'Email or password is incorrect.',
-  'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
-  'auth/weak-password': 'Choose a password of at least 8 characters.',
-  'auth/invalid-email': 'Enter a valid email address.',
-  'auth/too-many-requests': 'Too many attempts. Please wait a few minutes.',
-  'auth/popup-closed-by-user': 'The Google window was closed before signing in.',
-  'auth/network-request-failed': 'No connection. Check your internet and try again.',
-  'auth/unauthorized-domain': 'This site is not yet allowed in Firebase (Authorized domains).',
-  'auth/operation-not-allowed': 'This sign-in method is not enabled yet.',
-};
-export const friendlyError = (e) => FRIENDLY[e?.code] || e?.message || 'Something went wrong.';
 
 export async function googleSignIn() {
   const provider = new GoogleAuthProvider();

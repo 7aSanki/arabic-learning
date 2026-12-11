@@ -78,6 +78,16 @@ Bindings (in `wrangler.toml`): `DB` → D1 database `arabic-db`; `AUDIO` → R2 
 With no TTS key the **mock provider** returns a soft tone so the whole audio path (synthesis →
 R2 cache → playback at 1× / 0.75×) works end to end.
 
+## Languages and motivation
+
+- The whole app is available in **English, Arabic (right-to-left) and Japanese**, switchable on the
+  sign-in screen and in Settings. Nothing mixes: UI text, lesson content, numbers, dates, errors and
+  push notifications all follow the chosen language. Japanese shows pronunciation in katakana.
+- Qur'an: word meanings in English (Quran.com); each verse also has Ryoichi Mita's Japanese
+  translation and Tafsir al-Muyassar in Arabic, imported by `npm run fetch:quran`.
+- Motivation: XP, levels, a daily streak with streak freezes, a daily goal, 15 badges and a
+  celebration after every lesson. Mentors see each learner's level, XP and streak.
+
 ## Sign-in and security
 
 - **Firebase Authentication** (Google, or email + password with a verified email). The server

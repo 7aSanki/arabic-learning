@@ -1,6 +1,8 @@
 // API router for Pages Functions. `handle(request, env, deps)` is pure enough to
 // test in Node with a D1/R2 stand-in; deps lets tests inject fetch and the clock.
-import { catalog, getLesson, getItem, breadcrumb } from './catalog.js';
+import { catalog, getLesson, getItem } from './catalog.js';
+import { crumbFor, pickLang } from './messages.js';
+import { award, statsFor, DAILY_GOALS, safeTz } from './rewards.js';
 import { randomToken, newId, inviteCode, sha256Hex } from './crypto.js';
 import { notify } from './notify.js';
 import { getTtsProvider } from './tts.js';
@@ -43,18 +45,19 @@ const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 
 async function body(ctx) {
-  try { return await ctx.request.json(); } catch { throw new HttpError(400, 'Expected a JSON body'); }
+  try { return await ctx.request.json(); } catch { throw new HttpError(400, 'Expected a JSON body', 'bad_json'); }
 }
 
 function requireUser(ctx, role) {
-  if (!ctx.user) throw new HttpError(401, 'Sign in first');
-  if (role && ctx.user.role !== role) throw new HttpError(403, `Only a ${role} can do that`);
+  if (!ctx.user) throw new HttpError(401, 'Sign in first', 'signed_out');
+  if (role && ctx.user.role !== role) throw new HttpError(403, `Only a ${role} can do that`, `only_${role}`);
   return ctx.user;
 }
 
 function publicUser(u) {
   return u && { id: u.id, email: u.email, name: u.name, role: u.role };
 }
+const prefsOf = (u) => ({ lang: pickLang(u.lang), tz: u.tz, dailyGoal: u.daily_goal });
 
 function cookie(token, maxAgeSec) {
   return `sid=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}`;
@@ -83,10 +86,10 @@ async function mentorOf(ctx, learnerId) {
 }
 
 async function assertMentorOf(ctx, learnerId) {
-  if (!learnerId || typeof learnerId !== 'string') throw new HttpError(400, 'Which learner?');
+  if (!learnerId || typeof learnerId !== 'string') throw new HttpError(400, 'Which learner?', 'no_learner');
   const link = await ctx.env.DB.prepare('SELECT 1 FROM links WHERE learner_id = ? AND mentor_id = ?')
     .bind(learnerId, ctx.user.id).first();
-  if (!link) throw new HttpError(403, 'That learner is not linked to you');
+  if (!link) throw new HttpError(403, 'That learner is not linked to you', 'not_your_learner');
 }
 
 async function progressRows(ctx, userId) {
@@ -138,7 +141,7 @@ async function firebaseSignIn(ctx) {
   if (role === undefined) {
     return json({ needsProfile: true, email, name: claims.name || '' });
   }
-  if (!['learner', 'mentor'].includes(role)) throw new HttpError(400, 'Role must be learner or mentor');
+  if (!['learner', 'mentor'].includes(role)) throw new HttpError(400, 'Role must be learner or mentor', 'bad_role');
   const displayName = String(name || claims.name || '').trim().slice(0, 80) || email.split('@')[0];
   const user = { id: newId(), email, name: displayName, role };
   await ctx.env.DB.prepare('INSERT INTO users (id, email, name, role, firebase_uid, auth_provider, created_at) VALUES (?,?,?,?,?,?,?)')
@@ -153,9 +156,26 @@ async function logout(ctx) {
 
 async function me(ctx) {
   const user = requireUser(ctx);
-  const out = { user: publicUser(user), vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null };
+  const out = { user: publicUser(user), prefs: prefsOf(user), vapidPublicKey: ctx.env.VAPID_PUBLIC_KEY || null };
   if (user.role === 'learner') out.mentor = publicUser(await mentorOf(ctx, user.id));
   return json(out);
+}
+
+async function savePrefs(ctx) {
+  const user = requireUser(ctx);
+  const { lang, tz, dailyGoal } = await body(ctx);
+  const next = {
+    lang: lang === undefined ? user.lang : pickLang(lang),
+    tz: tz === undefined ? user.tz : safeTz(String(tz)),
+    daily_goal: dailyGoal === undefined ? user.daily_goal : (DAILY_GOALS.includes(Number(dailyGoal)) ? Number(dailyGoal) : user.daily_goal),
+  };
+  await ctx.env.DB.prepare('UPDATE users SET lang = ?, tz = ?, daily_goal = ? WHERE id = ?').bind(next.lang, next.tz, next.daily_goal, user.id).run();
+  return json({ prefs: prefsOf({ ...user, ...next }) });
+}
+
+async function badges(ctx) {
+  const user = requireUser(ctx, 'learner');
+  return json(await statsFor(ctx, user));
 }
 
 async function createInvite(ctx) {
@@ -173,33 +193,37 @@ async function linkWithCode(ctx) {
   await rateLimit(ctx, 'link', learner.id); // invite codes must not be guessable by brute force
   const code = String((await body(ctx)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const invite = await ctx.env.DB.prepare('SELECT * FROM invite_codes WHERE code = ?').bind(code).first();
-  if (!invite) throw new HttpError(404, 'That invite code does not exist');
-  if (invite.used_by) throw new HttpError(409, 'That invite code has already been used');
-  if (invite.expires_at <= ctx.now()) throw new HttpError(410, 'That invite code has expired');
-  if (await mentorOf(ctx, learner.id)) throw new HttpError(409, 'You are already linked to a mentor');
+  if (!invite) throw new HttpError(404, 'That invite code does not exist', 'invite_not_found');
+  if (invite.used_by) throw new HttpError(409, 'That invite code has already been used', 'invite_used');
+  if (invite.expires_at <= ctx.now()) throw new HttpError(410, 'That invite code has expired', 'invite_expired');
+  if (await mentorOf(ctx, learner.id)) throw new HttpError(409, 'You are already linked to a mentor', 'already_linked');
   await ctx.env.DB.batch([
     ctx.env.DB.prepare('UPDATE invite_codes SET used_by = ?, used_at = ? WHERE code = ?').bind(learner.id, ctx.now(), code),
     ctx.env.DB.prepare('INSERT INTO links (learner_id, mentor_id, created_at) VALUES (?,?,?)').bind(learner.id, invite.mentor_id, ctx.now()),
   ]);
   const mentor = await ctx.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(invite.mentor_id).first();
-  await notify(ctx, mentor.id, { kind: 'linked', title: 'New learner linked', body: `${learner.name} joined with your invite code.`, url: '/#/mentor' });
+  await notify(ctx, mentor.id, { kind: 'linked', params: () => ({ name: learner.name }), url: '/#/mentor' });
   return json({ mentor: publicUser(mentor) });
 }
 
 async function listLearners(ctx) {
   const mentor = requireUser(ctx, 'mentor');
   const learners = (await ctx.env.DB.prepare(
-    'SELECT u.id, u.name, u.email, l.created_at AS linked_at FROM links l JOIN users u ON u.id = l.learner_id WHERE l.mentor_id = ? ORDER BY u.name',
+    'SELECT u.*, l.created_at AS linked_at FROM links l JOIN users u ON u.id = l.learner_id WHERE l.mentor_id = ? ORDER BY u.name',
   ).bind(mentor.id).all()).results;
   const out = [];
   for (const l of learners) {
     const rows = await progressRows(ctx, l.id);
     const s = summarise(rows, ctx.now());
     const last = rows.filter((r) => r.completed_at).sort((a, b) => b.completed_at - a.completed_at)[0];
+    const st = await statsFor(ctx, l);
+    const lang = pickLang(mentor.lang);
     out.push({
-      ...l, done: s.done, total: s.total, reviewDue: s.due.length,
-      next: s.nextId && { id: s.nextId, title: getLesson(s.nextId).title, breadcrumb: breadcrumb(getLesson(s.nextId)) },
-      lastCompleted: last && { id: last.lesson_id, title: getLesson(last.lesson_id)?.title, at: last.completed_at },
+      id: l.id, name: l.name, email: l.email, linked_at: l.linked_at,
+      done: s.done, total: s.total, reviewDue: s.due.length,
+      xp: st.xp, level: st.level, streak: st.streak, doneToday: st.doneToday, badges: st.badges.length,
+      next: s.nextId && { id: s.nextId, title: getLesson(s.nextId).title[lang], breadcrumb: crumbFor(lang, getLesson(s.nextId)) },
+      lastCompleted: last && { id: last.lesson_id, title: getLesson(last.lesson_id)?.title[lang], at: last.completed_at },
     });
   }
   return json({ learners: out });
@@ -219,7 +243,7 @@ async function getProgress(ctx) {
 
 function lessonOr404(id) {
   const lesson = getLesson(id);
-  if (!lesson) throw new HttpError(404, 'Unknown lesson');
+  if (!lesson) throw new HttpError(404, 'Unknown lesson', 'unknown_lesson');
   return lesson;
 }
 
@@ -255,13 +279,13 @@ async function completeLesson(ctx, lessonId) {
     if (mentor) {
       notified = await notify(ctx, mentor.id, {
         kind: 'lesson_completed',
-        title: `${user.name} finished a lesson`,
-        body: `${breadcrumb(lesson)} — ${lesson.title} (${score}%)`,
+        params: (lang) => ({ name: user.name, crumb: crumbFor(lang, lesson), title: lesson.title[lang], score }),
         url: '/#/mentor',
       });
     }
   }
-  return json({ ok: true, firstTime, notified });
+  const reward = await award(ctx, user, { kind: firstTime ? 'lesson' : 'lesson_repeat', lessonId, score });
+  return json({ ok: true, firstTime, notified, reward });
 }
 
 async function reviewLesson(ctx, lessonId) {
@@ -269,14 +293,15 @@ async function reviewLesson(ctx, lessonId) {
   lessonOr404(lessonId);
   const score = Math.max(0, Math.min(100, Math.round(Number((await body(ctx)).score) || 0)));
   const row = await ctx.env.DB.prepare('SELECT * FROM progress WHERE user_id = ? AND lesson_id = ?').bind(user.id, lessonId).first();
-  if (!row || row.status !== 'completed') throw new HttpError(409, 'Finish the lesson before reviewing it');
+  if (!row || row.status !== 'completed') throw new HttpError(409, 'Finish the lesson before reviewing it', 'review_before_finish');
   // A weak review (<60%) resets the interval; otherwise step up the ladder.
   const count = score < 60 ? 0 : row.review_count + 1;
   const days = REVIEW_INTERVALS_DAYS[Math.min(count, REVIEW_INTERVALS_DAYS.length - 1)];
   const dueAt = ctx.now() + days * DAY;
   await ctx.env.DB.prepare('UPDATE progress SET review_count = ?, review_due_at = ?, score = ?, updated_at = ? WHERE user_id = ? AND lesson_id = ?')
     .bind(count, dueAt, score, ctx.now(), user.id, lessonId).run();
-  return json({ ok: true, reviewCount: count, reviewDueAt: dueAt });
+  const reward = await award(ctx, user, { kind: 'review', lessonId, score });
+  return json({ ok: true, reviewCount: count, reviewDueAt: dueAt, reward });
 }
 
 async function home(ctx) {
@@ -290,9 +315,10 @@ async function home(ctx) {
   ).bind(user.id).all()).results;
   return json({
     continue: next ? {
-      lessonId: next.id, title: next.title, unitTitle: next.unitTitle, levelTitle: next.levelTitle,
-      breadcrumb: breadcrumb(next), resumeStep: row?.step || 0,
+      lessonId: next.id, unitNumber: next.unitNumber, lessonNumber: next.lessonNumber, levelNumber: next.levelNumber,
+      breadcrumb: crumbFor(user.lang, next), resumeStep: row?.step || 0,
     } : null,
+    stats: await statsFor(ctx, user),
     progress: { done: s.done, total: s.total, percent: s.total ? Math.round((s.done / s.total) * 100) : 0 },
     review: { count: s.due.length, lessonIds: s.due },
     unreadNotes: notes,
@@ -304,14 +330,14 @@ async function createNote(ctx) {
   const mentor = requireUser(ctx, 'mentor');
   const { learnerId, body: text } = await body(ctx);
   const clean = String(text || '').trim();
-  if (!clean) throw new HttpError(400, 'Write something first');
-  if (clean.length > 2000) throw new HttpError(400, 'Notes are limited to 2000 characters');
+  if (!clean) throw new HttpError(400, 'Write something first', 'empty_note');
+  if (clean.length > 2000) throw new HttpError(400, 'Notes are limited to 2000 characters', 'note_too_long');
   await assertMentorOf(ctx, learnerId);
   const id = newId();
   await ctx.env.DB.prepare('INSERT INTO notes (id, mentor_id, learner_id, body, created_at) VALUES (?,?,?,?,?)')
     .bind(id, mentor.id, learnerId, clean, ctx.now()).run();
   const notified = await notify(ctx, learnerId, {
-    kind: 'mentor_note', title: `Note from ${mentor.name}`, body: clean.slice(0, 140), url: '/#/notes',
+    kind: 'mentor_note', params: () => ({ name: mentor.name, text: clean.slice(0, 140) }), url: '/#/notes',
   });
   return json({ id, notified }, 201);
 }
@@ -340,7 +366,7 @@ async function subscribe(ctx) {
   const user = requireUser(ctx);
   const sub = await body(ctx);
   if (!sub?.endpoint?.startsWith('https://') || !sub.keys?.p256dh || !sub.keys?.auth) {
-    throw new HttpError(400, 'Invalid push subscription');
+    throw new HttpError(400, 'Invalid push subscription', 'bad_subscription');
   }
   await ctx.env.DB.prepare(
     `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, created_at) VALUES (?,?,?,?,?)
@@ -369,14 +395,14 @@ const AUDIO_TYPES = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'm
 
 async function uploadRecording(ctx, itemId) {
   const mentor = requireUser(ctx, 'mentor');
-  if (!getItem(itemId)) throw new HttpError(404, 'Unknown item');
-  if (!ctx.env.AUDIO) throw new HttpError(503, 'Recording storage (R2) is not set up on this server yet');
+  if (!getItem(itemId)) throw new HttpError(404, 'Unknown item', 'unknown_item');
+  if (!ctx.env.AUDIO) throw new HttpError(503, 'Recording storage (R2) is not set up on this server yet', 'no_storage');
   const type = (ctx.request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   const ext = AUDIO_TYPES[type];
-  if (!ext) throw new HttpError(415, 'Upload an audio file (webm, ogg, mp3, m4a, wav or aac)');
+  if (!ext) throw new HttpError(415, 'Upload an audio file (webm, ogg, mp3, m4a, wav or aac)', 'bad_audio_type');
   const bytes = new Uint8Array(await ctx.request.arrayBuffer());
-  if (bytes.length === 0) throw new HttpError(400, 'The recording is empty');
-  if (bytes.length > MAX_AUDIO_BYTES) throw new HttpError(413, 'Recordings are limited to 5 MB');
+  if (bytes.length === 0) throw new HttpError(400, 'The recording is empty', 'empty_recording');
+  if (bytes.length > MAX_AUDIO_BYTES) throw new HttpError(413, 'Recordings are limited to 5 MB', 'recording_too_large');
   const key = `recordings/${mentor.id}/${itemId}-${ctx.now()}.${ext}`;
   await ctx.env.AUDIO.put(key, bytes, { httpMetadata: { contentType: type } });
   const old = await ctx.env.DB.prepare('SELECT r2_key FROM audio_recordings WHERE item_id = ? AND mentor_id = ?').bind(itemId, mentor.id).first();
@@ -420,7 +446,7 @@ export function ttsCacheKey(provider, hash) {
 
 async function getAudio(ctx, itemId) {
   const item = getItem(itemId);
-  if (!item) throw new HttpError(404, 'Unknown item');
+  if (!item) throw new HttpError(404, 'Unknown item', 'unknown_item');
   const forced = ctx.url.searchParams.get('source');
   // 1. Mentor recording (the learner's own mentor, or the mentor themself)
   if (ctx.user && forced !== 'tts' && forced !== 'url') {
@@ -466,6 +492,8 @@ const routes = [
   ['POST', /^\/api\/auth\/firebase$/, firebaseSignIn],
   ['POST', /^\/api\/auth\/logout$/, logout],
   ['GET', /^\/api\/me$/, me],
+  ['PUT', /^\/api\/me\/prefs$/, savePrefs],
+  ['GET', /^\/api\/badges$/, badges],
   ['POST', /^\/api\/invites$/, createInvite],
   ['POST', /^\/api\/link$/, linkWithCode],
   ['GET', /^\/api\/learners$/, listLearners],
@@ -496,7 +524,7 @@ export async function handle(request, env, deps = {}) {
   try {
     // Reject cross-site state changes (cookies are SameSite=Lax; this is belt and braces).
     const origin = request.headers.get('origin');
-    if (request.method !== 'GET' && origin && origin !== ctx.url.origin) throw new HttpError(403, 'Cross-origin request refused');
+    if (request.method !== 'GET' && origin && origin !== ctx.url.origin) throw new HttpError(403, 'Cross-origin request refused', 'cross_origin');
     ctx.user = await currentUser(ctx);
     for (const [method, pattern, fn] of routes) {
       if (method !== request.method) continue;

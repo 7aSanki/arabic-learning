@@ -1,13 +1,24 @@
 import '@fontsource/noto-naskh-arabic/400.css';
 import '@fontsource/noto-naskh-arabic/700.css';
 import '@fontsource/amiri/400.css';
+import '@fontsource/nunito/400.css';
+import '@fontsource/nunito/700.css';
+import '@fontsource/nunito/800.css';
+import '@fontsource/baloo-bhaijaan-2/400.css';
+import '@fontsource/baloo-bhaijaan-2/700.css';
+import '@fontsource/m-plus-rounded-1c/400.css';
+import '@fontsource/m-plus-rounded-1c/700.css';
+import '@fontsource/m-plus-rounded-1c/800.css';
 import './styles.css';
-import { h, ar, api, content, timeAgo, playItem, bustAudioCache, ApiError } from './lib.js';
-import { lessonPlayer } from './player.js';
+import { h, ar, api, content, playItem, bustAudioCache, ApiError } from './lib.js';
+import { lessonPlayer, BADGE_ICONS } from './player.js';
 import { enablePush, pushState, registerServiceWorker } from './push.js';
+import { t, L, LANGS, DICTS, getLang, setLang, applyDocument, crumb, fmtDate, timeAgo, pickOne, greetingKey, errorText, pron, fmtNum, fmtPct } from './i18n.js';
+import { soundOn, setSound } from './celebrate.js';
 
 const app = document.getElementById('app');
 const state = { me: null };
+applyDocument();
 
 // ---------------------------------------------------------------- theme
 const savedTheme = localStorage.getItem('theme');
@@ -18,28 +29,59 @@ function setTheme(v) {
 }
 
 // ---------------------------------------------------------------- chrome
-function topbar() {
+const flameSvg = () => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'flame-icon'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<path fill="currentColor" d="M12 2c1 3.5-1.5 5-1.5 7.5 0 1.4 1 2.5 2.3 2.5 1.6 0 2.4-1.4 2.2-3.2C17.8 10.6 19 13 19 15.5 19 19.1 15.9 22 12 22s-7-2.9-7-6.5C5 10 10.5 7.5 12 2z"/>';
+  return s;
+};
+function goalRing(xp, goal) {
+  const r = 18, c = 2 * Math.PI * r, pct = Math.min(1, goal ? xp / goal : 0);
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 46 46'); s.setAttribute('class', `ring${pct >= 1 ? ' done' : ''}`); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = `<circle class="track" cx="23" cy="23" r="${r}" fill="none" stroke-width="6"/>
+    <circle class="fill" cx="23" cy="23" r="${r}" fill="none" stroke-width="6" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" transform="rotate(-90 23 23)"/>`;
+  return s;
+}
+
+function topbar(active) {
   const role = state.me?.user.role;
+  const link = (href, key) => h('a', { class: 'icon-btn', href, 'aria-current': active === key ? 'page' : null }, t(`nav.${key}`));
   return h('header', { class: 'topbar' },
-    h('a', { class: 'brand', href: '#/' }, 'Qirāʾa', h('span', { class: 'ar', lang: 'ar' }, 'قِرَاءَة')),
+    h('a', { class: 'brand', href: '#/' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, 'ق'), t('brand')),
     state.me && h('nav', { class: 'nav' },
-      role === 'learner' && h('a', { class: 'icon-btn', href: '#/path' }, 'Lessons'),
-      role === 'learner' && h('a', { class: 'icon-btn', href: '#/notes' }, 'Notes'),
-      role === 'mentor' && h('a', { class: 'icon-btn', href: '#/mentor/audio' }, 'Audio'),
-      h('a', { class: 'icon-btn', href: '#/settings' }, 'Settings')));
+      role === 'learner' && link('#/path', 'lessons'),
+      role === 'learner' && link('#/badges', 'badges'),
+      role === 'mentor' && link('#/mentor/audio', 'audio'),
+      link('#/settings', 'settings')));
+}
+function page(active, ...children) { app.replaceChildren(topbar(active), ...children); }
+const errorBox = () => h('div', { class: 'error', role: 'alert' });
+
+function langSwitch() {
+  return h('div', { class: 'lang-switch', role: 'group', 'aria-label': t('settings.language') },
+    LANGS.map((code) => h('button', {
+      type: 'button', lang: code, 'aria-pressed': String(getLang() === code),
+      onclick: () => changeLang(code),
+    }, DICTS[code].langName)));
+}
+async function changeLang(code) {
+  setLang(code);
+  fb?.setAuthLanguage?.(code);
+  if (state.me) {
+    try { state.me.prefs = (await api('/me/prefs', { method: 'PUT', body: { lang: code } })).prefs; } catch { /* offline: keep local */ }
+  }
+  route();
 }
 
-function page(...children) {
-  app.replaceChildren(topbar(), ...children);
-}
-
-function errorBox() { return h('div', { class: 'error', role: 'alert' }); }
-
-// ---------------------------------------------------------------- auth
-// Sign-in goes through Firebase Authentication (Google, or email + password with a
-// verified email). The Firebase ID token is exchanged for our own session cookie.
+// ---------------------------------------------------------------- sign-in (Firebase)
 let fb = null;
-const loadFirebase = async () => (fb ||= await import('./firebase.js'));
+const loadFirebase = async () => {
+  fb ||= await import('./firebase.js');
+  fb.setAuthLanguage(getLang());
+  return fb;
+};
 
 async function finishSignIn(user, profile) {
   const idToken = await user.getIdToken(true);
@@ -50,143 +92,172 @@ async function finishSignIn(user, profile) {
     if (e.code === 'email_not_verified') return verifyView(user);
     throw e;
   }
-  await fb.firebaseSignOut(); // our HttpOnly cookie is the session from here on
+  await fb.firebaseSignOut();
   await loadMe();
   location.hash = '#/';
   route();
 }
 
 async function authView(mode, initialError) {
-  page(h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Loading sign-in…')));
+  page(null, h('div', { class: 'card' }, h('p', { class: 'muted' }, t('common.loading'))));
   await loadFirebase();
   const pending = await fb.pendingRedirectUser();
   if (pending) return finishSignIn(pending).catch(async (e) => { await fb.firebaseSignOut(); authView(mode, e); });
 
   const err = errorBox();
-  const showErr = (e) => { err.textContent = e.message && !e.code?.startsWith?.('auth/') ? e.message : fb.friendlyError(e); };
-  const busy = (btn, on) => { btn.disabled = on; };
-  const signup = mode === 'signup';
+  const showErr = (e) => { err.textContent = errorText(e); };
   if (initialError) queueMicrotask(() => showErr(initialError));
+  const signup = mode === 'signup';
 
-  const google = h('button', { class: 'btn block', type: 'button' }, h('span', { 'aria-hidden': 'true', style: { fontWeight: 700, color: '#4285F4' } }, 'G'), 'Continue with Google');
+  const google = h('button', { class: 'btn block', type: 'button' }, h('span', { 'aria-hidden': 'true', style: { fontWeight: 800, color: '#4285F4' } }, 'G'), t('auth.google'));
   google.addEventListener('click', async () => {
-    busy(google, true); err.textContent = '';
+    google.disabled = true; err.textContent = '';
     try { const user = await fb.googleSignIn(); if (user) await finishSignIn(user); }
-    catch (e) { showErr(e); } finally { busy(google, false); }
+    catch (e) { showErr(e); } finally { google.disabled = false; }
   });
 
-  const submit = h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '8px' } }, signup ? 'Create account' : 'Sign in');
+  const submit = h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '12px' } }, signup ? t('auth.createAccount') : t('auth.signIn'));
   const form = h('form', {},
-    signup && [h('label', { for: 'name' }, 'Your name'), h('input', { id: 'name', name: 'name', autocomplete: 'name', required: true })],
-    h('label', { for: 'email' }, 'Email'), h('input', { id: 'email', name: 'email', type: 'email', autocomplete: 'email', required: true }),
-    h('label', { for: 'password' }, 'Password'),
-    h('input', { id: 'password', name: 'password', type: 'password', minlength: 8, required: true, autocomplete: signup ? 'new-password' : 'current-password' }),
+    signup && [h('label', { for: 'name' }, t('auth.name')), h('input', { id: 'name', name: 'name', autocomplete: 'name', required: true })],
+    h('label', { for: 'email' }, t('auth.email')), h('input', { id: 'email', name: 'email', type: 'email', autocomplete: 'email', required: true, dir: 'ltr' }),
+    h('label', { for: 'password' }, t('auth.password')),
+    h('input', { id: 'password', name: 'password', type: 'password', minlength: 8, required: true, dir: 'ltr', autocomplete: signup ? 'new-password' : 'current-password' }),
     submit);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
-    busy(submit, true); err.textContent = '';
+    submit.disabled = true; err.textContent = '';
     try {
       const user = signup ? await fb.emailSignUp(f.email.trim(), f.password, f.name?.trim()) : await fb.emailSignIn(f.email.trim(), f.password);
       await finishSignIn(user);
-    } catch (x) { showErr(x); } finally { busy(submit, false); }
+    } catch (x) { showErr(x); } finally { submit.disabled = false; }
   });
 
-  const forgot = h('button', { class: 'btn ghost small', type: 'button', style: { padding: '6px 0' } }, 'Forgot password?');
+  const forgot = h('button', { class: 'btn ghost small', type: 'button', style: { padding: '6px 0' } }, t('auth.forgot'));
   forgot.addEventListener('click', async () => {
     const email = form.email.value.trim();
-    if (!email) { err.textContent = 'Type your email above first.'; return; }
-    try { await fb.resetPassword(email); err.textContent = ''; forgot.textContent = 'If that account exists, a reset link is on its way.'; }
-    catch (x) { showErr(x); }
+    if (!email) { err.textContent = t('auth.typeEmailFirst'); return; }
+    try { await fb.resetPassword(email); err.textContent = ''; forgot.textContent = t('auth.resetSent'); } catch (x) { showErr(x); }
   });
 
-  page(h('div', { class: 'card stack' },
-    h('h1', {}, signup ? 'Create your account' : 'Welcome back'),
-    h('p', { class: 'muted' }, signup ? 'Learn to read Arabic with a mentor beside you.' : 'Sign in to continue where you left off.'),
-    google,
-    h('p', { class: 'muted small center' }, 'or with email'),
-    form, err,
-    !signup && forgot,
+  page(null,
+    h('div', { class: 'auth-hero' }, ar('اقْرَأْ', 'l'), h('h1', {}, signup ? t('auth.createTitle') : t('auth.welcomeBack')),
+      h('p', { class: 'muted' }, signup ? t('auth.createSub') : t('auth.welcomeSub'))),
+    h('div', { class: 'card stack' },
+      google,
+      h('p', { class: 'muted small center' }, t('auth.orEmail')),
+      form, err,
+      !signup && forgot),
     h('p', { class: 'muted small center', style: { marginTop: '14px' } },
-      signup ? ['Already have an account? ', h('a', { href: '#/login' }, 'Sign in')] : ['New here? ', h('a', { href: '#/signup' }, 'Create an account')])));
+      signup ? [t('auth.haveAccount'), ' ', h('a', { href: '#/login' }, t('auth.signInLink'))] : [t('auth.newHere'), ' ', h('a', { href: '#/signup' }, t('auth.createLink'))]),
+    langSwitch());
 }
 
 function profileView(user, info) {
   const err = errorBox();
   const form = h('form', { class: 'card' },
-    h('h1', {}, 'One last step'),
-    h('p', { class: 'muted' }, `Signed in as ${info.email}. How will you use the app?`),
-    h('label', { for: 'pname' }, 'Your name'), h('input', { id: 'pname', name: 'name', value: info.name || user.displayName || '', required: true, autocomplete: 'name' }),
-    h('label', {}, 'I am a'),
+    h('h1', {}, t('profile.title')),
+    h('p', { class: 'muted' }, t('profile.signedInAs', { email: info.email })),
+    h('label', { for: 'pname' }, t('auth.name')), h('input', { id: 'pname', name: 'name', value: info.name || user.displayName || '', required: true, autocomplete: 'name' }),
+    h('label', {}, t('profile.iAm')),
     h('div', { class: 'segmented' },
-      h('input', { type: 'radio', id: 'r-learner', name: 'role', value: 'learner', checked: true }), h('label', { for: 'r-learner' }, 'Learner'),
-      h('input', { type: 'radio', id: 'r-mentor', name: 'role', value: 'mentor' }), h('label', { for: 'r-mentor' }, 'Mentor')),
-    h('p', { class: 'muted small', style: { marginTop: '10px' } }, 'Your role can’t be changed later.'),
+      h('input', { type: 'radio', id: 'r-learner', name: 'role', value: 'learner', checked: true }), h('label', { for: 'r-learner' }, t('profile.learner')),
+      h('input', { type: 'radio', id: 'r-mentor', name: 'role', value: 'mentor' }), h('label', { for: 'r-mentor' }, t('profile.mentor'))),
+    h('p', { class: 'muted small', style: { marginTop: '10px' } }, t('profile.roleFixed')),
     err,
-    h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '8px' } }, 'Continue'));
+    h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '8px' } }, t('profile.continue')));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
-    try { await finishSignIn(user, { role: f.role, name: f.name.trim() }); } catch (x) { err.textContent = x.message; }
+    try { await finishSignIn(user, { role: f.role, name: f.name.trim() }); } catch (x) { err.textContent = errorText(x); }
   });
-  page(form);
+  page(null, form);
 }
 
 function verifyView(user) {
   const msg = h('p', { class: 'muted small' });
-  const done = h('button', { class: 'btn primary block', type: 'button' }, 'I’ve verified my email');
+  const done = h('button', { class: 'btn primary block', type: 'button' }, t('verify.done'));
   done.addEventListener('click', async () => {
     await user.reload();
-    if (!user.emailVerified) { msg.textContent = 'Not verified yet — open the link in the email, then try again.'; return; }
-    try { await finishSignIn(user); } catch (x) { msg.textContent = x.message; }
+    if (!user.emailVerified) { msg.textContent = t('verify.notYet'); return; }
+    try { await finishSignIn(user); } catch (x) { msg.textContent = errorText(x); }
   });
-  const resend = h('button', { class: 'btn ghost block', type: 'button' }, 'Send the email again');
+  const resend = h('button', { class: 'btn ghost block', type: 'button' }, t('verify.resend'));
   resend.addEventListener('click', async () => {
-    try { await fb.resendVerification(user); msg.textContent = 'Sent. Check your inbox and spam folder.'; } catch (x) { msg.textContent = fb.friendlyError(x); }
+    try { await fb.resendVerification(user); msg.textContent = t('verify.resent'); } catch (x) { msg.textContent = errorText(x); }
   });
-  page(h('div', { class: 'card stack' },
-    h('h1', {}, 'Check your email'),
-    h('p', {}, `We sent a verification link to ${user.email}. Open it, then come back here.`),
+  page(null, h('div', { class: 'card stack' },
+    h('h1', {}, t('verify.title')),
+    h('p', {}, t('verify.sent', { email: user.email })),
     done, resend, msg,
-    h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await fb.firebaseSignOut(); authView('login'); } }, 'Use a different account')));
+    h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await fb.firebaseSignOut(); authView('login'); } }, t('verify.other'))));
 }
 
 async function loadMe() {
   try { state.me = await api('/me'); } catch (e) { if (e.status === 401) state.me = null; else throw e; }
+  if (state.me) syncPrefs();
   return state.me;
+}
+// The device's language choice and time zone win; tell the server so streaks and notifications match.
+function syncPrefs() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const p = state.me.prefs || {};
+  const patch = {};
+  if (p.lang !== getLang()) patch.lang = getLang();
+  if (p.tz !== tz) patch.tz = tz;
+  if (Object.keys(patch).length) api('/me/prefs', { method: 'PUT', body: patch }).then((r) => { state.me.prefs = r.prefs; }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- learner home (§7)
 async function learnerHome() {
-  const data = await api('/home');
-  const children = [];
+  const [data, catalog] = await Promise.all([api('/home'), content('catalog.json')]);
+  const st = data.stats;
   const c = data.continue;
-  children.push(h('div', { class: 'crumb' }, c ? c.breadcrumb : 'Level 0 complete'));
-  children.push(h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Level progress', 'aria-valuenow': data.progress.percent, 'aria-valuemin': 0, 'aria-valuemax': 100 },
-    h('span', { style: { width: `${data.progress.percent}%` } })));
-  children.push(h('p', { class: 'muted small', style: { marginTop: '6px' } }, `${data.progress.done} of ${data.progress.total} lessons · ${data.progress.percent}%`));
+  const lessonMeta = c && catalog.levels.flatMap((lv) => lv.units.flatMap((u) => u.lessons.map((l) => ({ ...l, unit: u, level: lv })))).find((l) => l.id === c.lessonId);
+  const firstGlyph = c ? (await content(`lessons/${c.lessonId}.json`).catch(() => null))?.items?.[0]?.ar : null;
 
-  if (c) {
-    children.push(h('a', { class: 'card continue', href: `#/lesson/${c.lessonId}` },
-      h('div', { class: 'label' }, c.resumeStep > 0 ? 'Continue' : 'Start'),
-      h('div', { class: 'title' }, c.title),
-      h('div', { class: 'muted' }, `${c.unitTitle}`),
-      h('div', { class: 'btn primary block go' }, c.resumeStep > 0 ? `Continue · step ${c.resumeStep + 1} of 7` : 'Continue')));
-  } else {
-    children.push(h('div', { class: 'card continue' }, h('div', { class: 'title' }, 'You have finished Level 0. Mabrūk!'), h('p', { class: 'muted' }, 'Keep your reviews going while the next level is prepared.')));
-  }
+  const streakLabel = st.streak > 0 ? (st.doneToday ? t('home.streakDone') : st.streakAtRisk ? t('home.streakRisk') : t('home.streak')) : t('home.streakStart');
+  const stats = h('div', { class: 'stats' },
+    h('div', { class: `stat flame${st.streak && st.doneToday ? '' : ' cold'}` }, h('div', { class: 'big' }, flameSvg(), fmtNum(st.streak)), h('div', { class: 'lbl' }, streakLabel)),
+    h('div', { class: 'stat' }, goalRing(st.today.xp, st.today.goal),
+      h('div', { class: 'lbl' }, st.today.xp >= st.today.goal ? t('home.goalDone') : `${fmtNum(st.today.xp)} / ${fmtNum(st.today.goal)}`)),
+    h('a', { class: 'stat level', href: '#/badges' }, h('div', { class: 'big' }, '⭐', fmtNum(st.level)), h('div', { class: 'lbl' }, t('home.level', { n: st.level }))));
 
-  children.push(h('a', { class: 'card list-link', href: data.review.count ? '#/review' : '#/', style: { marginTop: '12px' }, 'aria-disabled': data.review.count ? null : 'true' },
-    h('div', {}, h('div', { style: { fontWeight: 600 } }, `Review (${data.review.count})`), h('div', { class: 'muted small' }, data.review.count ? 'Lessons ready to revisit' : 'Nothing due — well done')),
-    h('span', { class: `pill${data.review.count ? '' : ' quiet'}` }, String(data.review.count))));
+  const tile = c
+    ? h('a', { class: 'tile', href: `#/lesson/${c.lessonId}` },
+      h('div', { class: 'crumb' }, crumb(c.levelNumber, c.unitNumber, c.lessonNumber)),
+      firstGlyph && h('div', { class: 'glyph', lang: 'ar', dir: 'rtl' }, firstGlyph),
+      h('div', { class: 'title' }, L(lessonMeta?.title)),
+      h('div', { class: 'unit' }, L(lessonMeta?.unit.title)),
+      h('div', { class: 'go' }, c.resumeStep > 0 ? t('home.continueStep', { n: c.resumeStep + 1 }) : (data.progress.done ? t('home.continue') : t('home.start'))))
+    : h('div', { class: 'tile' }, h('div', { class: 'title' }, t('home.levelComplete')), h('p', {}, t('home.levelCompleteSub')));
 
+  const levelbar = h('div', { class: 'levelbar' },
+    h('div', { class: 'row' }, h('span', {}, t('home.level', { n: st.level })), h('span', {}, t('home.toNext', { n: st.xpForNext - st.xpIntoLevel, next: st.level + 1 }))),
+    h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': st.xpIntoLevel, 'aria-valuemax': st.xpForNext }, h('span', { style: { width: `${Math.round((st.xpIntoLevel / st.xpForNext) * 100)}%` } })),
+    h('div', { class: 'row', style: { marginTop: '10px' } }, h('span', {}, t('home.lessonsDone', { done: data.progress.done, total: data.progress.total }))),
+    h('div', { class: 'bar thin tilebar' }, h('span', { style: { width: `${data.progress.percent}%` } })));
+
+  const pair = h('div', { class: 'pair' },
+    h('a', { class: `pill-card${data.review.count ? ' hot' : ''}`, href: data.review.count ? '#/review' : '#/path' },
+      h('div', { class: 'k' }, t('home.review'), h('span', { class: `count${data.review.count ? '' : ' quiet'}` }, fmtNum(data.review.count))),
+      h('div', { class: 'v' }, data.review.count ? t('home.reviewDue', { n: data.review.count }) : t('home.reviewNone'))),
+    h('a', { class: 'pill-card', href: '#/badges' },
+      h('div', { class: 'k' }, t('home.badges'), h('span', { 'aria-hidden': 'true' }, st.badges[0] ? BADGE_ICONS[st.badges[0].id] : '🏅')),
+      h('div', { class: 'v' }, t('home.badgesCount', { n: st.badges.length }))));
+
+  const children = [
+    h('div', { class: 'greeting' }, t(greetingKey(), { name: state.me.user.name })),
+    stats, tile, levelbar, pair,
+  ];
   if (data.unreadNotes.length) {
-    children.push(h('h2', {}, `Notes from ${data.unreadNotes[0].mentor_name}`));
+    children.push(h('h2', {}, t('home.notesFrom', { name: data.unreadNotes[0].mentor_name })));
     for (const n of data.unreadNotes) children.push(noteCard(n, true));
   } else if (!data.mentor) {
     children.push(linkMentorCard());
   }
-  page(...children);
+  children.push(h('p', { class: 'cheer' }, pickOne(t('home.cheers'))));
+  page('home', ...children);
 }
 
 function noteCard(n, markable) {
@@ -196,28 +267,27 @@ function noteCard(n, markable) {
       e.target.disabled = true;
       await api(`/notes/${n.id}/read`, { method: 'POST', body: {} });
       card.remove();
-    } }, 'Mark as read'));
+    } }, t('home.markRead')));
   }
   return card;
 }
 
 function linkMentorCard() {
   const err = errorBox();
-  const input = h('input', { id: 'code', placeholder: 'e.g. 7KQ2MX9P', autocomplete: 'off', style: { textTransform: 'uppercase', letterSpacing: '0.12em' } });
-  const form = h('form', { class: 'card', style: { marginTop: '24px' } },
-    h('div', { style: { fontWeight: 600 } }, 'Link with your mentor'),
-    h('p', { class: 'muted small' }, 'Ask your mentor for an invite code. They will see your progress and can send you notes.'),
+  const input = h('input', { id: 'code', placeholder: t('link.placeholder'), autocomplete: 'off', dir: 'ltr', style: { textTransform: 'uppercase', letterSpacing: '0.12em' } });
+  const form = h('form', { class: 'card', style: { marginTop: '22px' } },
+    h('div', { style: { fontWeight: 800 } }, t('link.title')),
+    h('p', { class: 'muted small' }, t('link.help')),
     input, err,
-    h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '10px' } }, 'Link'));
+    h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '10px' } }, t('link.button')));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { await api('/link', { method: 'POST', body: { code: input.value } }); await loadMe(); route(); }
-    catch (x) { err.textContent = x.message; }
+    try { await api('/link', { method: 'POST', body: { code: input.value } }); await loadMe(); route(); } catch (x) { err.textContent = errorText(x); }
   });
   return form;
 }
 
-async function lessonView(id, mode = 'learn', onDone) {
+async function lessonView(id, mode = 'learn', onDone, onNext) {
   const lesson = await content(`lessons/${id}.json`);
   let resumeStep = 0;
   if (mode === 'learn') {
@@ -225,99 +295,126 @@ async function lessonView(id, mode = 'learn', onDone) {
     const row = progress.find((p) => p.lesson_id === id);
     if (row?.status === 'in_progress') resumeStep = row.step;
   }
-  app.replaceChildren(lessonPlayer(lesson, { mode, resumeStep, onExit: onDone || (() => { location.hash = '#/'; }) }));
+  const goHome = () => { location.hash = '#/'; route(); };
+  const nextLesson = async () => {
+    const d = await api('/home');
+    if (d.continue && d.continue.lessonId !== id) { location.hash = `#/lesson/${d.continue.lessonId}`; } else goHome();
+  };
+  app.replaceChildren(lessonPlayer(lesson, { mode, resumeStep, onExit: onDone || goHome, onNext: onNext || nextLesson }));
 }
 
 async function reviewView() {
-  const data = await api('/home');
-  const ids = data.review.lessonIds;
+  const ids = (await api('/home')).review.lessonIds;
   if (!ids.length) { location.hash = '#/'; return; }
   let i = 0;
-  const nextLesson = () => {
-    i++;
-    if (i < ids.length) lessonView(ids[i], 'review', nextLesson);
-    else location.hash = '#/';
-  };
-  await lessonView(ids[0], 'review', nextLesson);
+  const step = () => { i++; if (i < ids.length) lessonView(ids[i], 'review', home, step); else home(); };
+  const home = () => { location.hash = '#/'; route(); };
+  await lessonView(ids[0], 'review', home, step);
 }
 
 async function pathView() {
   const [catalog, { progress }] = await Promise.all([content('catalog.json'), api('/progress')]);
   const status = new Map(progress.map((p) => [p.lesson_id, p.status]));
-  const out = [h('h1', {}, 'Lessons')];
+  const out = [h('h1', {}, t('path.title'))];
   for (const level of catalog.levels) {
-    out.push(h('p', { class: 'muted' }, `Level ${level.number} · ${level.title}`));
+    out.push(h('p', { class: 'muted' }, `${t('path.level', { n: level.number })} · ${L(level.title)}`));
     for (const unit of level.units) {
-      out.push(h('h2', {}, `Unit ${unit.number} · ${unit.title}`));
-      out.push(h('div', { class: 'card' }, unit.lessons.map((l) => h('a', { class: 'item-row list-link', href: `#/lesson/${l.id}` },
-        h('span', {}, `${l.number}. ${l.title}`),
-        h('span', { class: 'tag' }, status.get(l.id) === 'completed' ? 'done ✓' : status.get(l.id) === 'in_progress' ? 'started' : l.status)))));
+      out.push(h('h2', {}, `${t('path.unit', { n: unit.number })} · ${L(unit.title)}`));
+      out.push(h('div', { class: 'card' }, unit.lessons.map((l) => h('a', { class: 'item-row', href: `#/lesson/${l.id}`, style: { textDecoration: 'none', color: 'inherit' } },
+        h('span', {}, L(l.title)),
+        h('span', { class: 'tag' }, status.get(l.id) === 'completed' ? `${t('path.done')} ✓` : status.get(l.id) === 'in_progress' ? t('path.started') : t('path.draft'))))));
     }
   }
-  if (catalog.quranSource) out.push(h('p', { class: 'muted small', style: { marginTop: '18px' } }, `Qur'anic text: ${catalog.quranSource.name}, ${catalog.quranSource.script}.`));
-  page(...out);
+  page('lessons', ...out);
+}
+
+async function badgesView() {
+  const st = await api('/badges');
+  const earned = new Map(st.badges.map((b) => [b.id, b.earnedAt]));
+  const all = Object.keys(BADGE_ICONS);
+  page('badges',
+    h('h1', {}, t('badges.title')),
+    h('p', { class: 'muted' }, t('home.badgesCount', { n: earned.size })),
+    h('div', { class: 'badge-grid' }, all.map((id) => h('div', { class: `badge${earned.has(id) ? '' : ' locked'}` },
+      h('div', { class: 'medal', 'aria-hidden': 'true' }, BADGE_ICONS[id]),
+      h('b', {}, t(`badges.${id}`)[0]),
+      h('small', {}, t(`badges.${id}`)[1]),
+      h('small', {}, earned.has(id) ? `${t('badges.earned')} · ${fmtDate(earned.get(id))}` : t('badges.locked'))))));
 }
 
 async function notesView() {
   const { notes } = await api('/notes');
-  page(h('h1', {}, 'Notes'),
-    notes.length ? notes.map((n) => noteCard(n, !n.read_at)) : h('p', { class: 'muted' }, 'No notes yet. Your mentor’s notes will appear here.'));
+  page('notes', h('h1', {}, t('notes.title')),
+    notes.length ? notes.map((n) => noteCard(n, !n.read_at)) : h('p', { class: 'muted' }, t('notes.empty')));
 }
 
 // ---------------------------------------------------------------- settings
 async function settingsView() {
   const push = await pushState();
-  const pushMsg = h('p', { class: 'muted small' }, push.message);
-  const pushBtn = h('button', { class: 'btn', type: 'button', disabled: !push.canEnable }, push.subscribed ? 'Notifications on ✓' : 'Turn on notifications');
+  const pushMsg = h('p', { class: 'muted small' }, push.status && push.status !== 'on' ? t(`settings.${push.status}`) : '');
+  const pushBtn = h('button', { class: 'btn', type: 'button', disabled: !push.canEnable }, push.subscribed ? `${t('settings.on')} ✓` : t('settings.turnOn'));
   pushBtn.addEventListener('click', async () => {
-    try { pushMsg.textContent = await enablePush(state.me.vapidPublicKey); pushBtn.textContent = 'Notifications on ✓'; }
-    catch (e) { pushMsg.textContent = e.message; }
+    try { pushMsg.textContent = t(`settings.${await enablePush(state.me.vapidPublicKey)}`); pushBtn.textContent = `${t('settings.on')} ✓`; }
+    catch (e) { pushMsg.textContent = e.status ? t(`settings.${e.status}`) : errorText(e); }
   });
-  const theme = h('select', { id: 'theme' },
-    ['system', 'light', 'dark'].map((v) => h('option', { value: v, selected: (localStorage.getItem('theme') || 'system') === v }, v[0].toUpperCase() + v.slice(1))));
+  const theme = h('select', { id: 'theme' }, ['system', 'light', 'dark'].map((v) => h('option', { value: v, selected: (localStorage.getItem('theme') || 'system') === v }, t(`settings.themes.${v}`))));
   theme.addEventListener('change', () => setTheme(theme.value));
   const u = state.me.user;
-  page(
-    h('h1', {}, 'Settings'),
+  const goal = state.me.prefs?.dailyGoal ?? 30;
+  const goals = h('div', { class: 'segmented' }, [10, 30, 60, 100].flatMap((g) => [
+    h('input', { type: 'radio', id: `g${g}`, name: 'goal', value: g, checked: g === goal, onchange: async () => {
+      state.me.prefs = (await api('/me/prefs', { method: 'PUT', body: { dailyGoal: g } })).prefs;
+    } }),
+    h('label', { for: `g${g}` }, t(`settings.goals.${g}`)),
+  ]));
+  const sound = h('div', { class: 'segmented' },
+    h('input', { type: 'radio', id: 's-on', name: 'sound', checked: soundOn(), onchange: () => setSound(true) }), h('label', { for: 's-on' }, t('settings.soundOn')),
+    h('input', { type: 'radio', id: 's-off', name: 'sound', checked: !soundOn(), onchange: () => setSound(false) }), h('label', { for: 's-off' }, t('settings.soundOff')));
+  page('settings',
+    h('h1', {}, t('settings.title')),
     h('div', { class: 'card stack' },
-      h('div', {}, h('div', { style: { fontWeight: 600 } }, u.name), h('div', { class: 'muted small' }, `${u.email} · ${u.role}`)),
-      u.role === 'learner' && h('div', { class: 'muted small' }, state.me.mentor ? `Mentor: ${state.me.mentor.name}` : 'Not linked to a mentor yet')),
-    h('h2', {}, 'Notifications'),
-    h('div', { class: 'card' },
-      h('p', { class: 'small' }, u.role === 'mentor' ? 'Get a notification when a learner finishes a lesson.' : 'Get a notification when your mentor sends a note.'),
-      pushBtn, pushMsg),
-    h('h2', {}, 'Appearance'),
-    h('div', { class: 'card' }, h('label', { for: 'theme', style: { marginTop: 0 } }, 'Theme'), theme),
+      h('div', {}, h('div', { style: { fontWeight: 800 } }, u.name), h('div', { class: 'muted small' }, h('span', { dir: 'ltr' }, u.email), ` · ${t(`settings.roles.${u.role}`)}`)),
+      u.role === 'learner' && h('div', { class: 'muted small' }, state.me.mentor ? t('settings.mentor', { name: state.me.mentor.name }) : t('settings.notLinked'))),
+    h('h2', {}, t('settings.language')), h('div', { class: 'card' }, langSwitch()),
+    u.role === 'learner' && [h('h2', {}, t('settings.dailyGoal')), h('div', { class: 'card' }, goals)],
+    h('h2', {}, t('settings.sound')), h('div', { class: 'card' }, sound),
+    h('h2', {}, t('settings.notifications')),
+    h('div', { class: 'card' }, h('p', { class: 'small' }, u.role === 'mentor' ? t('settings.notifMentor') : t('settings.notifLearner')), pushBtn, pushMsg),
+    h('h2', {}, t('settings.appearance')),
+    h('div', { class: 'card' }, h('label', { for: 'theme', style: { marginTop: 0 } }, t('settings.theme')), theme),
     h('button', { class: 'btn block', type: 'button', style: { marginTop: '24px' }, onclick: async () => {
       await api('/auth/logout', { method: 'POST', body: {} });
       state.me = null; location.hash = '#/login';
-    } }, 'Sign out'));
+    } }, t('settings.signOut')));
 }
 
 // ---------------------------------------------------------------- mentor (§7.1)
 async function mentorHome() {
   const { learners } = await api('/learners');
   const codeBox = h('div', { class: 'code', 'aria-live': 'polite' });
-  const codeMeta = h('p', { class: 'muted small' }, 'Share a code with one learner. Each code works once and lasts 7 days.');
-  const gen = h('button', { class: 'btn primary', type: 'button' }, 'Generate invite code');
+  const codeMeta = h('p', { class: 'muted small' }, t('mentor.inviteHelp'));
+  const err = errorBox();
+  const gen = h('button', { class: 'btn primary', type: 'button' }, t('mentor.generate'));
   gen.addEventListener('click', async () => {
-    const r = await api('/invites', { method: 'POST', body: {} });
-    codeBox.textContent = r.code;
-    codeMeta.textContent = `Expires ${new Date(r.expiresAt).toLocaleDateString()}. Your learner enters it on their home screen.`;
+    try {
+      const r = await api('/invites', { method: 'POST', body: {} });
+      codeBox.textContent = r.code;
+      codeMeta.textContent = t('mentor.expires', { date: fmtDate(r.expiresAt) });
+    } catch (e) { err.textContent = errorText(e); }
   });
-  page(
-    h('h1', {}, `Salām, ${state.me.user.name}`),
-    h('p', { class: 'muted' }, 'Mentor'),
-    h('div', { class: 'card stack' }, h('div', { style: { fontWeight: 600 } }, 'Invite a learner'), codeBox, codeMeta, gen),
-    h('h2', {}, `Your learners (${learners.length})`),
-    learners.length ? learners.map((l) => h('a', { class: 'card list-link', href: `#/mentor/learner/${l.id}` },
-      h('div', {},
-        h('div', { style: { fontWeight: 600 } }, l.name),
-        h('div', { class: 'muted small' }, l.next ? `Next: ${l.next.breadcrumb}` : 'Level 0 complete'),
-        l.lastCompleted && h('div', { class: 'muted small' }, `Last finished: ${l.lastCompleted.title} · ${timeAgo(l.lastCompleted.at)}`),
-        h('div', { class: 'bar', style: { marginTop: '8px', width: '180px' } }, h('span', { style: { width: `${Math.round((l.done / l.total) * 100)}%` } }))),
-      h('span', { class: 'pill' }, `${l.done}/${l.total}`)))
-      : h('p', { class: 'muted' }, 'No learners linked yet. Generate a code above.'));
+  page('home',
+    h('div', { class: 'greeting' }, t('mentor.hello', { name: state.me.user.name })),
+    h('div', { class: 'card stack' }, h('div', { style: { fontWeight: 800 } }, t('mentor.inviteTitle')), codeBox, codeMeta, err, gen),
+    h('h2', {}, t('mentor.learners')),
+    learners.length ? learners.map((l) => h('a', { class: 'card learner-row', href: `#/mentor/learner/${l.id}`, style: { textDecoration: 'none', color: 'inherit' } },
+      h('div', { style: { flex: 1 } },
+        h('div', { style: { fontWeight: 800 } }, l.name),
+        h('div', { class: 'muted small' }, t('mentor.stats', { level: l.level, xp: l.xp, streak: l.streak })),
+        h('div', { class: 'muted small' }, l.next ? t('mentor.next', { crumb: l.next.breadcrumb }) : t('mentor.levelDone')),
+        l.lastCompleted && h('div', { class: 'muted small' }, t('mentor.lastFinished', { title: l.lastCompleted.title, ago: timeAgo(l.lastCompleted.at) })),
+        h('div', { class: 'bar thin tilebar', style: { marginTop: '8px' } }, h('span', { style: { width: `${Math.round((l.done / l.total) * 100)}%` } }))),
+      h('span', { class: 'count' }, fmtNum(l.done))))
+      : h('p', { class: 'muted' }, t('mentor.noLearners')));
 }
 
 async function mentorLearner(id) {
@@ -327,27 +424,27 @@ async function mentorLearner(id) {
   if (!l) { location.hash = '#/mentor'; return; }
   const byId = new Map(progress.map((p) => [p.lesson_id, p]));
   const err = errorBox();
-  const text = h('textarea', { rows: 4, maxlength: 2000, placeholder: 'Encouragement, a tip, what to focus on next…' });
-  const form = h('form', { class: 'card' }, h('label', { style: { marginTop: 0 } }, `Note to ${l.name}`), text, err,
-    h('button', { class: 'btn primary', type: 'submit', style: { marginTop: '10px' } }, 'Send note'));
+  const text = h('textarea', { rows: 4, maxlength: 2000, placeholder: t('mentor.notePlaceholder') });
+  const form = h('form', { class: 'card' }, h('label', { style: { marginTop: 0 } }, t('mentor.noteTo', { name: l.name })), text, err,
+    h('button', { class: 'btn primary', type: 'submit', style: { marginTop: '10px' } }, t('mentor.sendNote')));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { await api('/notes', { method: 'POST', body: { learnerId: id, body: text.value } }); route(); }
-    catch (x) { err.textContent = x.message; }
+    try { await api('/notes', { method: 'POST', body: { learnerId: id, body: text.value } }); route(); } catch (x) { err.textContent = errorText(x); }
   });
-  page(
-    h('a', { href: '#/mentor', class: 'small' }, '← Learners'),
+  page('home',
+    h('a', { href: '#/mentor', class: 'small' }, t('mentor.backToLearners')),
     h('h1', { style: { marginTop: '10px' } }, l.name),
-    h('p', { class: 'muted' }, `${l.done} of ${l.total} lessons · ${l.reviewDue} due for review`),
+    h('p', { class: 'muted' }, t('mentor.stats', { level: l.level, xp: l.xp, streak: l.streak })),
+    h('p', { class: 'muted' }, t('mentor.summary', { done: l.done, total: l.total, due: l.reviewDue })),
     form,
-    notes.length > 0 && [h('h2', {}, 'Sent notes'), notes.slice(0, 5).map((n) => h('div', { class: 'card note' }, n.body,
-      h('div', { class: 'meta' }, `${timeAgo(n.created_at)} · ${n.read_at ? 'read' : 'unread'}`)))],
-    h('h2', {}, 'Progress'),
-    catalog.levels[0].units.map((u) => h('div', { class: 'card' }, h('div', { style: { fontWeight: 600, marginBottom: '6px' } }, `Unit ${u.number} · ${u.title}`),
+    notes.length > 0 && [h('h2', {}, t('mentor.sentNotes')), notes.slice(0, 5).map((n) => h('div', { class: 'card note' }, n.body,
+      h('div', { class: 'meta' }, `${timeAgo(n.created_at)} · ${n.read_at ? t('notes.read') : t('notes.unread')}`)))],
+    h('h2', {}, t('mentor.progress')),
+    catalog.levels[0].units.map((u) => h('div', { class: 'card' }, h('div', { style: { fontWeight: 800, marginBottom: '6px' } }, `${t('path.unit', { n: u.number })} · ${L(u.title)}`),
       u.lessons.map((ls) => {
         const p = byId.get(ls.id);
-        return h('div', { class: 'item-row small' }, h('span', {}, `${ls.number}. ${ls.title}`),
-          h('span', { class: 'tag' }, p?.status === 'completed' ? `${p.score ?? '–'}% ✓` : p ? `step ${p.step + 1}` : '—'));
+        return h('div', { class: 'item-row small' }, h('span', {}, L(ls.title)),
+          h('span', { class: 'tag' }, p?.status === 'completed' ? `${fmtPct(p.score ?? 0)} ✓` : p ? t('mentor.stepN', { n: p.step + 1 }) : '—'));
       }))));
 }
 
@@ -355,28 +452,28 @@ async function mentorAudio(lessonId) {
   const catalog = await content('catalog.json');
   const lessons = catalog.levels.flatMap((lv) => lv.units.flatMap((u) => u.lessons.map((l) => ({ ...l, unit: u }))));
   const current = lessonId || lessons[0].id;
-  const select = h('select', {}, lessons.map((l) => h('option', { value: l.id, selected: l.id === current }, `U${l.unit.number}·L${l.number} ${l.title}`)));
+  const select = h('select', {}, lessons.map((l) => h('option', { value: l.id, selected: l.id === current },
+    t('mentor.lessonOption', { unit: l.unit.number, lesson: l.number, title: L(l.title) }))));
   select.addEventListener('change', () => { location.hash = `#/mentor/audio/${select.value}`; });
   const [lesson, { recordings }] = await Promise.all([content(`lessons/${current}.json`), api('/recordings')]);
   const have = new Set(recordings.map((r) => r.item_id));
-  const rows = lesson.items.map((item) => recorderRow(item, have.has(item.id)));
-  page(
-    h('h1', {}, 'Your recordings'),
-    h('p', { class: 'muted small' }, 'Your linked learners hear your voice instead of the default audio. Record in a quiet room, about 1–2 seconds per item.'),
+  page('audio',
+    h('h1', {}, t('mentor.recordings')),
+    h('p', { class: 'muted small' }, t('mentor.recordingsHelp')),
     select,
-    h('div', { class: 'card', style: { marginTop: '14px' } }, rows));
+    h('div', { class: 'card', style: { marginTop: '14px' } }, lesson.items.map((item) => recorderRow(item, have.has(item.id)))));
 }
 
 function recorderRow(item, recorded) {
-  const status = h('span', { class: 'tag' }, recorded ? 'your voice ✓' : 'default audio');
-  const rec = h('button', { class: 'btn', type: 'button' }, '● Record');
+  const status = h('span', { class: 'tag' }, recorded ? `${t('mentor.yourVoice')} ✓` : t('mentor.defaultAudio'));
+  const rec = h('button', { class: 'btn', type: 'button' }, `● ${t('mentor.record')}`);
   const file = h('input', { type: 'file', accept: 'audio/*', style: { display: 'none' } });
   const upload = async (blob) => {
-    status.textContent = 'uploading…';
+    status.textContent = t('mentor.uploading');
     try {
       await api(`/audio/${encodeURIComponent(item.id)}`, { method: 'POST', raw: blob, headers: { 'content-type': (blob.type || 'audio/webm').split(';')[0] } });
-      status.textContent = 'your voice ✓'; bustAudioCache();
-    } catch (e) { status.textContent = e.message; }
+      status.textContent = `${t('mentor.yourVoice')} ✓`; bustAudioCache();
+    } catch (e) { status.textContent = errorText(e); }
   };
   file.addEventListener('change', () => file.files[0] && upload(file.files[0]));
   let recorder = null;
@@ -388,30 +485,29 @@ function recorderRow(item, recorded) {
       recorder = new MediaRecorder(stream);
       recorder.ondataavailable = (e) => chunks.push(e.data);
       recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
+        stream.getTracks().forEach((tr) => tr.stop());
         upload(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-        recorder = null; rec.textContent = '● Record';
+        recorder = null; rec.textContent = `● ${t('mentor.record')}`;
       };
-      recorder.start(); rec.textContent = '■ Stop';
-    } catch { status.textContent = 'microphone not available — upload a file instead'; }
+      recorder.start(); rec.textContent = `■ ${t('mentor.stop')}`;
+    } catch { status.textContent = t('mentor.micUnavailable'); }
   });
+  const say = pron(item);
   return h('div', { class: 'item-row' },
-    h('div', {}, ar(item.ar, 'm', { quran: item.type === 'quran' }), h('div', { class: 'muted small' }, `${item.translit} · ${item.en}`), status),
+    h('div', {}, ar(item.ar, 'm', { quran: item.type === 'quran' }), h('div', { class: 'muted small' }, [say, L(item.meaning)].filter(Boolean).join(' · ')), status),
     h('div', { class: 'row' },
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => playItem(item.id), 'aria-label': 'Play current audio' }, '▶'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => playItem(item.id), 'aria-label': t('mentor.playCurrent') }, '▶'),
       rec,
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => file.click() }, 'Upload'), file));
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => file.click() }, t('mentor.upload')), file));
 }
 
 // ---------------------------------------------------------------- router
 async function route() {
+  applyDocument();
   const hash = location.hash.replace(/^#/, '') || '/';
   try {
     if (!state.me) await loadMe();
-    if (!state.me) {
-      if (hash === '/signup') return authView('signup');
-      return authView('login');
-    }
+    if (!state.me) return authView(hash === '/signup' ? 'signup' : 'login');
     const role = state.me.user.role;
     let m;
     if (hash === '/login' || hash === '/signup') { location.hash = '#/'; return; }
@@ -425,11 +521,12 @@ async function route() {
     if (hash === '/review') return reviewView();
     if (hash === '/notes') return notesView();
     if (hash === '/path') return pathView();
+    if (hash === '/badges') return badgesView();
     return learnerHome();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { state.me = null; return authView('login'); }
-    page(h('div', { class: 'card' }, h('p', {}, 'Something went wrong.'), h('p', { class: 'muted small' }, e.message),
-      h('button', { class: 'btn', type: 'button', onclick: route }, 'Try again')));
+    page(null, h('div', { class: 'card' }, h('p', {}, t('common.somethingWrong')), h('p', { class: 'muted small' }, errorText(e)),
+      h('button', { class: 'btn', type: 'button', onclick: route }, t('common.tryAgain'))));
   }
 }
 

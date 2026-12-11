@@ -18,7 +18,10 @@
   },
   "dependencies": {
     "@fontsource/amiri": "^5.0.0",
+    "@fontsource/baloo-bhaijaan-2": "^5.3.1",
+    "@fontsource/m-plus-rounded-1c": "^5.3.1",
     "@fontsource/noto-naskh-arabic": "^5.0.0",
+    "@fontsource/nunito": "^5.3.1",
     "firebase": "^13.5.0"
   },
   "devDependencies": {

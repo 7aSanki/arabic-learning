@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { loadContent, validate, unvowelledLetters } from '../scripts/content-lib.mjs';
+import { loadContent, validate, unvowelledLetters, LANGS } from '../scripts/content-lib.mjs';
+import { toKatakana, isKatakana } from '../scripts/kana.mjs';
 import { planLesson, STEPS, scorePercent } from '../src/client/steps.js';
 
 const content = loadContent();
@@ -19,7 +20,7 @@ describe('Level 0 content validation', () => {
   it('every item has Arabic text, an English meaning and an audio source', () => {
     for (const i of items) {
       expect(i.ar, i.id).toMatch(/[؀-ۿ]/);
-      expect(i.en, i.id).toBeTruthy();
+      expect(i.meaning.en, i.id).toBeTruthy();
       expect(i.audio.url || i.audio.tts, i.id).toBeTruthy();
     }
   });
@@ -39,12 +40,12 @@ describe('Level 0 content validation', () => {
   it('covers harakat, sukun, shadda, tanween, long vowels, sun/moon letters and hamza', () => {
     const all = items.map((i) => i.ar).join(' ');
     for (const mark of ['َ', 'ِ', 'ُ', 'ْ', 'ّ', 'ً', 'ٌ', 'ٍ']) expect(all).toContain(mark);
-    const titles = content.lessons.map((l) => l.title.toLowerCase()).join(' | ');
+    const titles = content.lessons.map((l) => l.title.en.toLowerCase()).join(' | ');
     for (const t of ['fatḥa', 'kasra', 'ḍamma', 'sukūn', 'shadda', 'tanwīn', 'long vowels', 'sun and moon', 'hamza']) expect(titles).toContain(t);
   });
 
   it('has a drill for each hard-sound pair', () => {
-    const drills = lessonsByUnit(5).map((l) => l.title);
+    const drills = lessonsByUnit(5).map((l) => l.title.en);
     expect(drills).toEqual(['ح or ه', 'ع or ء', 'ق or ك', 'ص or س', 'ض or د', 'ط or ت', 'ظ or ذ']);
     for (const l of lessonsByUnit(5)) expect(l.pairs.length).toBeGreaterThanOrEqual(2);
   });
@@ -58,7 +59,7 @@ describe('Level 0 content validation', () => {
     expect(snap.source.name).toMatch(/Quran\.com/);
     expect(snap.source.script).toMatch(/Uthmani/);
     expect(content.items.get('q-1-1-1').ar).toBe(snap.verses[0].words[0].textUthmani);
-    expect(lessonsByUnit(6)[0].title).toBe('Bismillah');
+    expect(lessonsByUnit(6)[0].title).toEqual({ en: 'Bismillah', ar: 'البسملة', ja: 'バスマラ' });
   });
 
   it('authored Arabic is fully vowelled; the check catches missing vowels', () => {
@@ -73,15 +74,49 @@ describe('Level 0 content validation', () => {
     const broken = loadContent();
     const lesson = broken.lessons[0];
     lesson.status = 'published';
-    broken.items.set('bad', { id: 'bad', type: 'text', ar: 'كتب', translit: 'k', en: '', audio: {}, findOnline: 'x' });
+    broken.items.set('bad', { id: 'bad', type: 'text', ar: 'كتب', translit: 'k', kana: 'k', meaning: { en: '', ar: 'معنى', ja: 'mixed 日本語' }, audio: {}, findOnline: 'x' });
     const q = broken.items.get('q-1-1-1');
     broken.items.set('q-1-1-1', { ...q, ar: q.ar + 'ا' });
     const errors = validate(broken).join('\n');
     expect(errors).toContain('status must be "draft"');
-    expect(errors).toContain('item bad: missing English meaning');
+    expect(errors).toContain('item bad meaning: missing en');
+    expect(errors).toContain('item bad meaning: ja text contains Latin letters');
+    expect(errors).toContain('item bad: missing or invalid katakana');
     expect(errors).toContain('item bad: missing audio source');
     expect(errors).toContain('not fully vowelled');
     expect(errors).toContain("Qur'anic text does not match the source snapshot");
+  });
+});
+
+describe('three languages, no mixing', () => {
+  const noLatin = (t) => !/[A-Za-z]/.test(String(t).replace(/Quran\.com/g, ''));
+  it('every lesson, unit and non-Qur\'an item has text in English, Arabic and Japanese', () => {
+    for (const l of content.lessons) for (const lang of LANGS) { expect(l.title[lang], l.id).toBeTruthy(); expect(l.intro[lang], l.id).toBeTruthy(); }
+    for (const u of content.levels[0].units) for (const lang of LANGS) expect(u.title[lang], u.id).toBeTruthy();
+    for (const i of items.filter((x) => x.type !== 'quran')) for (const lang of LANGS) expect(i.meaning[lang], `${i.id} ${lang}`).toBeTruthy();
+  });
+  it('Arabic and Japanese texts contain no Latin letters', () => {
+    const texts = [
+      ...content.lessons.flatMap((l) => [l.title.ar, l.title.ja, l.intro.ar, l.intro.ja]),
+      ...items.filter((x) => x.type !== 'quran').flatMap((i) => [i.meaning.ar, i.meaning.ja]),
+    ];
+    for (const t of texts) expect(noLatin(t), t).toBe(true);
+  });
+  it('Qur\'an words carry English word meanings only; verses carry trusted ja/ar translations', () => {
+    const q = content.items.get('q-1-2-1');
+    expect(q.meaning.ar).toBeNull();
+    expect(q.meaning.ja).toBeNull();
+    const verse = lessonsByUnit(6)[1].verses[0];
+    expect(verse.translation.ja).toMatch(/アッラー/);
+    expect(verse.translation.ar).toMatch(/الله/);
+    expect(content.quranSnapshots.get(1).source.verseTranslationJa).toMatch(/Mita/);
+    expect(content.quranSnapshots.get(1).source.verseTafsirAr).toMatch(/Muyassar/);
+  });
+  it('every item has a katakana reading', () => {
+    for (const i of items) expect(isKatakana(i.kana), `${i.id}: ${i.kana}`).toBe(true);
+    expect(toKatakana('kitābun')).toBe('キターブン');
+    expect(toKatakana('ash-shamsu')).toBe('アッシャムス');
+    expect(toKatakana('ḥabbun')).toBe('ハッブン');
   });
 });
 

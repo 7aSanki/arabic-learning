@@ -2,9 +2,13 @@
 // to each of the user's subscriptions when VAPID keys are configured.
 import { newId } from './crypto.js';
 import { pushConfigured, sendPush } from './push.js';
+import { message, pickLang } from './messages.js';
 
-export async function notify(ctx, userId, { kind, title, body, url = '/' }) {
+export async function notify(ctx, userId, { kind, params, url = '/' }) {
   const { env } = ctx;
+  const recipient = await env.DB.prepare('SELECT lang FROM users WHERE id = ?').bind(userId).first();
+  const lang = pickLang(recipient?.lang);
+  const { title, body } = message(lang, kind, params(lang));
   const subs = (await env.DB.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').bind(userId).all()).results;
   const outcomes = [];
   if (!pushConfigured(env)) {

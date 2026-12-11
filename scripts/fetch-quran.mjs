@@ -6,7 +6,10 @@ import { writeFile, mkdir } from 'node:fs/promises';
 
 const API = 'https://api.quran.com/api/v4';
 const AUDIO_BASE = 'https://audio.qurancdn.com/';
-const TRANSLATION = 20; // Saheeh International (verse translation)
+const TRANSLATION = 20; // Saheeh International (English verse translation)
+const TRANSLATION_JA = 35; // Ryoichi Mita (Japanese verse translation)
+const TAFSIR_AR = 16; // Tafsir al-Muyassar (Arabic explanation of each verse)
+const clean = (t) => String(t || '').replace(/<sup[^>]*>.*?<\/sup>/g, '').replace(/<[^>]+>/g, '').trim();
 
 async function getJson(url) {
   const res = await fetch(url, { headers: { accept: 'application/json' } });
@@ -14,8 +17,13 @@ async function getJson(url) {
   return res.json();
 }
 
+async function tafsir(key) {
+  const d = await getJson(`${API}/tafsirs/${TAFSIR_AR}/by_ayah/${key}`);
+  return clean(d.tafsir?.text);
+}
+
 async function fetchSurah(n) {
-  const url = `${API}/verses/by_chapter/${n}?words=true&word_fields=text_uthmani&fields=text_uthmani&translations=${TRANSLATION}&per_page=300`;
+  const url = `${API}/verses/by_chapter/${n}?words=true&word_fields=text_uthmani&fields=text_uthmani&translations=${TRANSLATION},${TRANSLATION_JA}&per_page=300`;
   const { verses } = await getJson(url);
   const chapter = (await getJson(`${API}/chapters/${n}`)).chapter;
   return {
@@ -25,6 +33,8 @@ async function fetchSurah(n) {
       script: 'Uthmani (text_uthmani)',
       wordTranslation: 'Quran.com word-by-word English',
       verseTranslation: 'Saheeh International (translation id 20)',
+      verseTranslationJa: 'Ryoichi Mita (translation id 35)',
+      verseTafsirAr: 'Tafsir al-Muyassar (tafsir id 16)',
       wordAudio: `${AUDIO_BASE}wbw/`,
       fetchedAt: new Date().toISOString(),
     },
@@ -32,7 +42,8 @@ async function fetchSurah(n) {
     verses: verses.map((v) => ({
       key: v.verse_key,
       textUthmani: v.text_uthmani,
-      translation: (v.translations?.[0]?.text || '').replace(/<sup[^>]*>.*?<\/sup>/g, '').replace(/<[^>]+>/g, ''),
+      translation: clean(v.translations?.find((t) => t.resource_id === TRANSLATION)?.text),
+      translationJa: clean(v.translations?.find((t) => t.resource_id === TRANSLATION_JA)?.text),
       words: v.words
         .filter((w) => w.char_type_name === 'word')
         .map((w) => ({
@@ -50,6 +61,7 @@ const surahs = process.argv.slice(2).map(Number).filter(Boolean);
 await mkdir('content/sources/quran', { recursive: true });
 for (const n of surahs.length ? surahs : [1]) {
   const data = await fetchSurah(n);
+  for (const v of data.verses) v.tafsirAr = await tafsir(v.key);
   const file = `content/sources/quran/${String(n).padStart(3, '0')}.json`;
   await writeFile(file, JSON.stringify(data, null, 2) + '\n');
   console.log(`wrote ${file}: ${data.verses.length} verses, ${data.verses.reduce((a, v) => a + v.words.length, 0)} words`);

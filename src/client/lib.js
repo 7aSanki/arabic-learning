@@ -1,4 +1,5 @@
 // Tiny DOM + API + audio helpers. Text always goes in via textContent (no innerHTML).
+import { t } from './i18n.js';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -30,7 +31,7 @@ export async function api(path, { method = 'GET', body, raw, headers = {} } = {}
   if (raw) { init.body = raw; } else if (body !== undefined) { init.body = JSON.stringify(body); init.headers['content-type'] = 'application/json'; }
   const res = await fetch(`/api${path}`, init);
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-  if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data?.code);
+  if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data?.code || 'generic');
   return data;
 }
 
@@ -64,9 +65,9 @@ export function playItem(itemId, rate = 1) {
 export function audioControls(item, { autoplay = false } = {}) {
   if (autoplay) setTimeout(() => playItem(item.id), 250);
   return h('div', { class: 'audio-row' },
-    h('button', { class: 'btn', type: 'button', onclick: () => playItem(item.id, 1), 'aria-label': 'Play' }, '▶ Play'),
-    h('button', { class: 'btn', type: 'button', onclick: () => playItem(item.id, 0.75), 'aria-label': 'Play slowly at 0.75 speed' }, 'Slow 0.75×'),
-    h('a', { class: 'btn ghost', href: item.findOnline, target: '_blank', rel: 'noopener noreferrer' }, 'Find audio online ↗'),
+    h('button', { class: 'btn', type: 'button', onclick: () => playItem(item.id, 1) }, `▶ ${t('player.play')}`),
+    h('button', { class: 'btn', type: 'button', onclick: () => playItem(item.id, 0.75) }, t('player.slow')),
+    h('a', { class: 'btn ghost', href: item.findOnline, target: '_blank', rel: 'noopener noreferrer' }, t('player.findOnline')),
   );
 }
 
@@ -76,10 +77,3 @@ export function shuffle(arr) {
   return a;
 }
 
-export function timeAgo(ms) {
-  const s = Math.round((Date.now() - ms) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return new Date(ms).toLocaleDateString();
-}

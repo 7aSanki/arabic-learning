@@ -14,22 +14,20 @@ function urlB64ToUint8Array(b64) {
 }
 
 export async function pushState() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    return { canEnable: false, subscribed: false, message: 'This browser does not support push notifications. On iPhone, add the app to your Home Screen first.' };
-  }
-  if (Notification.permission === 'denied') return { canEnable: false, subscribed: false, message: 'Notifications are blocked in your browser settings.' };
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return { canEnable: false, subscribed: false, status: 'unsupported' };
+  if (Notification.permission === 'denied') return { canEnable: false, subscribed: false, status: 'blocked' };
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = reg && (await reg.pushManager.getSubscription());
-  return { canEnable: Boolean(reg), subscribed: Boolean(sub), message: reg ? '' : 'Notifications become available once the app is installed or loaded over HTTPS.' };
+  return { canEnable: Boolean(reg), subscribed: Boolean(sub), status: reg ? (sub ? 'on' : '') : 'needsInstall' };
 }
 
 export async function enablePush(vapidPublicKey) {
-  if (!vapidPublicKey) throw new Error('The server has no VAPID key configured yet (see README → Web Push).');
+  if (!vapidPublicKey) throw Object.assign(new Error('noKey'), { status: 'noKey' });
   const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error('Permission was not granted.');
+  if (permission !== 'granted') throw Object.assign(new Error('denied'), { status: 'denied' });
   const reg = await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription())
     || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(vapidPublicKey) }));
   await api('/push/subscribe', { method: 'POST', body: sub.toJSON() });
-  return 'Notifications are on for this device.';
+  return 'enabled';
 }

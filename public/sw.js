@@ -1,5 +1,5 @@
 // Service worker: offline app shell + content, cached audio, Web Push display.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = `shell-${VERSION}`;
 const AUDIO = 'audio-v1';
 

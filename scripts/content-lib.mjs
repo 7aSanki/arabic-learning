@@ -4,9 +4,12 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { toKatakana, isKatakana } from './kana.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = ['content/level0/level.json'];
+export const LANGS = ['en', 'ar', 'ja'];
+const OVERLAYS = { ar: 'content/level0/i18n/ar.json', ja: 'content/level0/i18n/ja.json' };
 
 const read = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
 const TATWEEL = 'ـ';
@@ -58,6 +61,8 @@ const forvo = (ar) => `https://forvo.com/search/${encodeURIComponent(stripMarks(
 // ---------------------------------------------------------------- loading
 export function loadContent() {
   const letters = read('content/level0/letters.json').letters;
+  const ov = Object.fromEntries(Object.entries(OVERLAYS).map(([lang, path]) => [lang, read(path)]));
+  const tr = (en, pick) => ({ en, ar: pick(ov.ar) ?? null, ja: pick(ov.ja) ?? null });
   const letterById = new Map(letters.map((l) => [l.id, l]));
   const quranCache = new Map();
   const quran = (surah) => {
@@ -82,13 +87,16 @@ export function loadContent() {
       const l = letterById.get(ref.letter);
       if (!l) { problems.push(`${where}: unknown letter "${ref.letter}"`); return null; }
       return addItem({
-        id: `ltr-${l.id}`, type: 'letter', ar: l.ar, name: l.name, translit: l.translit, en: l.en,
-        example: l.example, forms: positionalForms(l), connects: l.connects,
+        id: `ltr-${l.id}`, type: 'letter', ar: l.ar, name: l.name, translit: l.translit, kana: l.kana || toKatakana(l.translit),
+        meaning: tr(l.en, (o) => o.letters?.[l.id]?.sound),
+        example: { ar: l.example.ar, meaning: tr(l.example.en, (o) => o.letters?.[l.id]?.example) },
+        forms: positionalForms(l), connects: l.connects,
         audio: { tts: l.name }, findOnline: forvo(l.name),
       }, where);
     }
     return addItem({
-      id: ref.id, type: 'text', ar: ref.ar, translit: ref.translit, en: ref.en,
+      id: ref.id, type: 'text', ar: ref.ar, translit: ref.translit, kana: ref.kana || toKatakana(ref.translit),
+      meaning: tr(ref.en, (o) => o.items?.[ref.id]),
       audio: ref.audioUrl ? { url: ref.audioUrl } : { tts: ref.tts || ref.ar }, findOnline: forvo(ref.ar),
     }, where);
   };
@@ -103,7 +111,9 @@ export function loadContent() {
       for (const w of v.words) {
         out.push(addItem({
           id: `q-${v.key.replace(':', '-')}-${w.position}`, type: 'quran', ar: w.textUthmani,
-          translit: w.transliteration, en: w.translation,
+          translit: w.transliteration, kana: toKatakana(w.transliteration),
+          // Word meanings exist only in English from the trusted source; Arabic/Japanese show the verse translation.
+          meaning: { en: w.translation, ar: null, ja: null },
           audio: w.audioUrl ? { url: w.audioUrl } : { tts: w.textUthmani },
           ref: `${v.key}:${w.position}`, verse: v.key,
           findOnline: `https://quran.com/${v.key.replace(':', '/')}`,
@@ -118,17 +128,18 @@ export function loadContent() {
   const lessons = [];
   for (const levelPath of LEVELS) {
     const level = read(levelPath);
-    const lv = { id: level.id, number: level.number, title: level.title, description: level.description, units: [] };
+    const lv = { id: level.id, number: level.number, title: tr(level.title, (o) => o.level?.title), description: tr(level.description, (o) => o.level?.description), units: [] };
     levels.push(lv);
     level.units.forEach((unitPath, ui) => {
       const unit = read(join(dirname(levelPath), unitPath));
-      const un = { id: unit.id, number: ui + 1, title: unit.title, description: unit.description, lessons: [] };
+      const un = { id: unit.id, number: ui + 1, title: tr(unit.title, (o) => o.units?.[unit.id]?.title), description: tr(unit.description, (o) => o.units?.[unit.id]?.description), lessons: [] };
       lv.units.push(un);
       unit.lessons.forEach((ls, li) => {
         const where = `${unitPath} › ${ls.id}`;
         const lessonItems = ls.quran ? expandQuran(ls.quran, where) : (ls.items || []).map((r) => expandRef(r, where)).filter(Boolean);
         const lesson = {
-          id: ls.id, title: ls.title, status: ls.status, kind: ls.kind, focus: ls.focus || null, intro: ls.intro,
+          id: ls.id, title: tr(ls.title, (o) => o.lessons?.[ls.id]?.title), status: ls.status, kind: ls.kind, focus: ls.focus || null,
+          intro: tr(ls.intro, (o) => o.lessons?.[ls.id]?.intro),
           level: { id: lv.id, number: lv.number, title: lv.title },
           unit: { id: un.id, number: un.number, title: un.title },
           number: li + 1,
@@ -167,7 +178,7 @@ function defaultTrace(ls, items) {
 function quranVerses(data, spec) {
   return data.verses
     .filter((v) => { const a = Number(v.key.split(':')[1]); return a >= spec.from && a <= spec.to; })
-    .map((v) => ({ key: v.key, ar: v.textUthmani, en: v.translation }));
+    .map((v) => ({ key: v.key, ar: v.textUthmani, translation: { en: v.translation, ja: v.translationJa || null, ar: v.tafsirAr || null } }));
 }
 
 // ---------------------------------------------------------------- validation
@@ -178,8 +189,9 @@ export function validate(content) {
     const at = `lesson ${lesson.id}`;
     if (seenLessons.has(lesson.id)) errors.push(`${at}: duplicate lesson id`);
     seenLessons.add(lesson.id);
-    if (!lesson.title) errors.push(`${at}: missing title`);
-    if (!lesson.intro) errors.push(`${at}: missing intro`);
+    checkLangs(errors, `${at} title`, lesson.title);
+    checkLangs(errors, `${at} intro`, lesson.intro);
+    for (const v of lesson.verses || []) checkLangs(errors, `${at} verse ${v.key} translation`, v.translation);
     if (lesson.status !== 'draft') errors.push(`${at}: status must be "draft" until reviewed (found "${lesson.status}")`);
     if (lesson.items.length < 2) errors.push(`${at}: needs at least 2 items`);
     if (lesson.level.number === 0 && (!lesson.trace || lesson.trace.length === 0)) errors.push(`${at}: Level 0 lessons need trace targets`);
@@ -192,7 +204,9 @@ export function validate(content) {
     const at = `item ${item.id}`;
     if (!item.id) errors.push('item without id');
     if (!hasArabic(item.ar)) errors.push(`${at}: missing Arabic text`);
-    if (!item.en || !String(item.en).trim()) errors.push(`${at}: missing English meaning`);
+    if (item.type === 'quran') { if (!item.meaning?.en) errors.push(`${at}: missing English meaning`); }
+    else checkLangs(errors, `${at} meaning`, item.meaning);
+    if (!isKatakana(item.kana)) errors.push(`${at}: missing or invalid katakana (${item.kana})`);
     if (!item.audio || !(item.audio.url || (item.audio.tts && hasArabic(item.audio.tts)))) errors.push(`${at}: missing audio source`);
     if (item.audio?.url && !/^https:\/\//.test(item.audio.url)) errors.push(`${at}: audio url must be https`);
     if (!item.findOnline) errors.push(`${at}: missing "find audio online" link`);
@@ -202,7 +216,7 @@ export function validate(content) {
         if (!hasArabic(text)) errors.push(`${at}: missing ${label}`);
         else if (unvowelledLetters(text).length) errors.push(`${at}: ${label} "${text}" is not fully vowelled (${unvowelledLetters(text).join(' ')})`);
       }
-      if (!item.example?.en) errors.push(`${at}: example needs an English meaning`);
+      checkLangs(errors, `${at} example meaning`, item.example?.meaning);
     } else if (item.type === 'text') {
       if (!item.translit) errors.push(`${at}: missing transliteration`);
       const missing = unvowelledLetters(item.ar);
@@ -217,7 +231,20 @@ export function validate(content) {
       if (!/[ً-ْ]/.test(item.ar)) errors.push(`${at}: Qur'anic word carries no vowel marks`);
     }
   }
+  for (const level of content.levels) {
+    checkLangs(errors, `level ${level.id} title`, level.title);
+    for (const unit of level.units) { checkLangs(errors, `unit ${unit.id} title`, unit.title); checkLangs(errors, `unit ${unit.id} description`, unit.description); }
+  }
   return errors;
+}
+
+/** Every language present, and no Latin letters inside Arabic or Japanese text (no mixing). */
+export function checkLangs(errors, at, value) {
+  for (const lang of LANGS) {
+    const text = value?.[lang];
+    if (!text || !String(text).trim()) { errors.push(`${at}: missing ${lang}`); continue; }
+    if (lang !== 'en' && /[A-Za-z]/.test(String(text).replace(/Quran\.com/g, ''))) errors.push(`${at}: ${lang} text contains Latin letters: "${text}"`);
+  }
 }
 
 export function contentStats(content) {

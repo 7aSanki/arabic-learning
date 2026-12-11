@@ -16,7 +16,7 @@ for (const lesson of content.lessons) writeFileSync(join(out, 'lessons', `${less
 const server = {
   lessonOrder,
   lessons: Object.fromEntries(content.lessons.map((l) => [l.id, {
-    id: l.id, title: l.title, levelLabel: `Level ${l.level.number}`, levelTitle: l.level.title,
+    id: l.id, title: l.title, levelNumber: l.level.number, levelTitle: l.level.title,
     unitTitle: l.unit.title, unitNumber: l.unit.number, lessonNumber: l.number,
   }])),
   items: Object.fromEntries([...content.items.values()].map((i) => [i.id, { ar: i.ar, tts: i.audio.tts || null, audioUrl: i.audio.url || null }])),
