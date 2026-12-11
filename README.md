@@ -35,8 +35,9 @@ npm test             # 45 tests
 npm run dev          # build, apply D1 migrations locally, start wrangler pages dev on :8788
 ```
 
-Open http://localhost:8788, create a **mentor** account in one browser profile and a **learner**
-in another, generate an invite code as the mentor and enter it on the learner's home screen.
+Open http://localhost:8788 and sign in with Google or email (Firebase Authentication; `localhost` is
+an authorized domain by default). Choose **mentor** in one browser profile and **learner** in another,
+generate an invite code as the mentor and enter it on the learner's home screen.
 
 `npm run dev` keeps local D1/R2 state in `.wrangler/state`. When the project lives in a very deep
 Windows folder, wrangler's state path goes over the 260-character limit and local D1 fails with
@@ -62,6 +63,7 @@ set non-secret values in `wrangler.toml [vars]` and secrets with `wrangler pages
 
 | Name | Secret? | Required | Purpose |
 |---|---|---|---|
+| `FIREBASE_PROJECT_ID` | no | yes | Firebase project whose ID tokens are accepted (`arabiclearning-48ab0`, set in `wrangler.toml`). |
 | `VAPID_PUBLIC_KEY` | no (public) | for real push | Web Push application server key (base64url, uncompressed P-256). |
 | `VAPID_PRIVATE_KEY` | **yes** | for real push | Matching private key (`d`, base64url). |
 | `VAPID_SUBJECT` | no | recommended | `mailto:` or `https:` contact for push services. |
@@ -75,6 +77,27 @@ Bindings (in `wrangler.toml`): `DB` → D1 database `arabic-db`; `AUDIO` → R2 
 `notification_log` with `delivery = logged:no-vapid-keys` (see `GET /api/notifications`).
 With no TTS key the **mock provider** returns a soft tone so the whole audio path (synthesis →
 R2 cache → playback at 1× / 0.75×) works end to end.
+
+## Sign-in and security
+
+- **Firebase Authentication** (Google, or email + password with a verified email). The server
+  verifies the Firebase ID token itself and issues its own HttpOnly session cookie; no passwords
+  are stored in D1. Roles (learner/mentor) are chosen once on first sign-in.
+- **Rate limits** on sign-in, invite-code linking and invite creation; **CSP**, HSTS,
+  anti-framing and other headers in `public/_headers`.
+
+### Firebase console steps (need you)
+
+1. **Authorized domains:** Authentication → Settings → Authorized domains → add
+   `arabic-learning-ep9.pages.dev` (and any custom domain later). Until then, sign-in on the live
+   site fails with `auth/unauthorized-domain`; `localhost` already works.
+2. **Google sign-in:** Authentication → Sign-in method → Google → Enable (pick a support email).
+   Email/password is already enabled.
+3. **Restrict the API key:** Google Cloud console → APIs & Services → Credentials → the
+   "Browser key" → Website restrictions: `https://arabic-learning-ep9.pages.dev/*` and
+   `http://localhost:*/*`.
+4. Optional, recommended: **Authentication → Settings → User account linking**: keep "one account
+   per email"; and turn on **email enumeration protection**.
 
 ## Production
 

@@ -22,7 +22,7 @@ export function ar(text, size = 'm', opts = {}) {
 }
 
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 
 export async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
@@ -30,7 +30,7 @@ export async function api(path, { method = 'GET', body, raw, headers = {} } = {}
   if (raw) { init.body = raw; } else if (body !== undefined) { init.body = JSON.stringify(body); init.headers['content-type'] = 'application/json'; }
   const res = await fetch(`/api${path}`, init);
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-  if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status})`, data?.code);
   return data;
 }
 

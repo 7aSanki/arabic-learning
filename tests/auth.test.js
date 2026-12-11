@@ -1,39 +1,85 @@
 import { describe, it, expect } from 'vitest';
-import { createApp } from './helpers.js';
+import { createApp, mintIdToken, strangerKey, FIREBASE_PROJECT } from './helpers.js';
+import { RATE_LIMITS } from '../src/server/app.js';
 
-describe('auth', () => {
-  it('signs up a learner and a mentor with their roles and a session cookie', async () => {
+const NOW_SEC = Math.floor(Date.UTC(2026, 11, 1, 9, 0, 0) / 1000);
+const signIn = (app, idToken, extra = {}) => app.request('POST', '/api/auth/firebase', { body: { idToken, ...extra } });
+const cookieOf = (r) => r.res.headers.get('set-cookie').split(';')[0];
+
+describe('Firebase sign-in', () => {
+  it('first sign-in asks for a profile, then creates the user with a role and a session', async () => {
     const app = createApp();
-    const r = await app.request('POST', '/api/auth/signup', { body: { email: 'Amina@Example.com', password: 'longenough', name: 'Amina', role: 'learner' } });
-    expect(r.status).toBe(201);
-    expect(r.data.user).toMatchObject({ email: 'amina@example.com', role: 'learner', name: 'Amina' });
-    const setCookie = r.res.headers.get('set-cookie');
-    expect(setCookie).toMatch(/^sid=[\w-]+; HttpOnly; Secure; SameSite=Lax/);
-    const me = await app.request('GET', '/api/me', { cookie: setCookie.split(';')[0] });
+    const token = await mintIdToken({ sub: 'google-uid-1', email: 'Amina@Example.com', name: 'Amina K' });
+    const first = await signIn(app, token);
+    expect(first.status).toBe(200);
+    expect(first.data).toEqual({ needsProfile: true, email: 'amina@example.com', name: 'Amina K' });
+    expect(first.res.headers.get('set-cookie')).toBeNull();
+
+    const created = await signIn(app, token, { role: 'learner', name: 'Amina' });
+    expect(created.status).toBe(201);
+    expect(created.data.user).toMatchObject({ email: 'amina@example.com', name: 'Amina', role: 'learner' });
+    expect(created.res.headers.get('set-cookie')).toMatch(/^sid=[\w-]+; HttpOnly; Secure; SameSite=Lax/);
+    const me = await app.request('GET', '/api/me', { cookie: cookieOf(created) });
     expect(me.data.user.role).toBe('learner');
 
-    const mentor = await app.signup('mentor', 'Yusuf');
-    expect((await mentor.get('/api/me')).data.user.role).toBe('mentor');
+    // Next time the same Firebase uid signs straight in, keeping its role.
+    const again = await signIn(app, await mintIdToken({ sub: 'google-uid-1', email: 'amina@example.com' }), { role: 'mentor' });
+    expect(again.status).toBe(200);
+    expect(again.data.user.role).toBe('learner');
+    const row = app.env.DB.db.prepare('SELECT firebase_uid, auth_provider FROM users').get();
+    expect({ ...row }).toEqual({ firebase_uid: 'google-uid-1', auth_provider: 'google.com' });
   });
 
-  it('rejects bad input, duplicate emails, unknown roles and wrong passwords', async () => {
+  it('email/password accounts must verify their email first', async () => {
     const app = createApp();
-    expect((await app.request('POST', '/api/auth/signup', { body: { email: 'x', password: 'longenough', role: 'learner' } })).status).toBe(400);
-    expect((await app.request('POST', '/api/auth/signup', { body: { email: 'a@b.co', password: 'short', role: 'learner' } })).status).toBe(400);
-    expect((await app.request('POST', '/api/auth/signup', { body: { email: 'a@b.co', password: 'longenough', role: 'admin' } })).status).toBe(400);
-    await app.signup('learner', 'Sara', 'sara@example.com');
-    expect((await app.request('POST', '/api/auth/signup', { body: { email: 'sara@example.com', password: 'longenough', role: 'mentor' } })).status).toBe(409);
-    expect((await app.request('POST', '/api/auth/login', { body: { email: 'sara@example.com', password: 'wrong password' } })).status).toBe(401);
-    const ok = await app.request('POST', '/api/auth/login', { body: { email: 'sara@example.com', password: 'correct horse' } });
-    expect(ok.status).toBe(200);
+    const unverified = await mintIdToken({ sub: 'pw-1', email: 'sara@example.com', email_verified: false, firebase: { sign_in_provider: 'password' } });
+    const r = await signIn(app, unverified, { role: 'learner' });
+    expect(r.status).toBe(403);
+    expect(r.data.code).toBe('email_not_verified');
+    const verified = await mintIdToken({ sub: 'pw-1', email: 'sara@example.com', email_verified: true, firebase: { sign_in_provider: 'password' } });
+    expect((await signIn(app, verified, { role: 'learner' })).status).toBe(201);
   });
 
-  it('stores passwords hashed, never in plain text', async () => {
+  it.each([
+    ['another project', { aud: 'someone-elses-project' }, {}],
+    ['wrong issuer', { iss: 'https://evil.example/' + FIREBASE_PROJECT }, {}],
+    ['expired', { exp: NOW_SEC - 1 }, {}],
+    ['issued in the future', { iat: NOW_SEC + 3600 }, {}],
+    ['missing subject', { sub: '' }, {}],
+    ['bad signature', {}, { key: strangerKey }],
+    ['unknown key id', {}, { kid: 'not-a-google-key' }],
+  ])('rejects a token: %s', async (_label, claims, opts) => {
+    const app = createApp();
+    const r = await signIn(app, await mintIdToken(claims, opts), { role: 'learner' });
+    expect(r.status).toBe(401);
+    expect(r.data.code).toBe('invalid_token');
+    expect(app.env.DB.db.prepare('SELECT COUNT(*) AS n FROM users').get().n).toBe(0);
+  });
+
+  it('rejects malformed tokens and unconfigured servers', async () => {
+    const app = createApp();
+    expect((await signIn(app, 'not.a.jwt')).status).toBe(401);
+    expect((await signIn(app, undefined)).status).toBe(401);
+    const bare = createApp({ FIREBASE_PROJECT_ID: '' });
+    const r = await signIn(bare, await mintIdToken());
+    expect(r.status).toBe(401);
+    expect(r.data.error).toContain('FIREBASE_PROJECT_ID');
+  });
+
+  it('refuses a second account for an email that already exists', async () => {
+    const app = createApp();
+    await signIn(app, await mintIdToken({ sub: 'a', email: 'same@example.com' }), { role: 'learner' });
+    const r = await signIn(app, await mintIdToken({ sub: 'b', email: 'same@example.com' }), { role: 'mentor' });
+    expect(r.status).toBe(409);
+    expect(r.data.code).toBe('email_in_use');
+  });
+
+  it('stores no passwords at all', async () => {
     const app = createApp();
     await app.signup('learner', 'Omar');
-    const row = app.env.DB.db.prepare('SELECT password_hash FROM users').get();
-    expect(row.password_hash).toMatch(/^pbkdf2\$100000\$/);
-    expect(row.password_hash).not.toContain('correct horse');
+    const cols = app.env.DB.db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+    expect(cols).not.toContain('password_hash');
+    expect(cols).toContain('firebase_uid');
   });
 
   it('requires a session, and logout ends it', async () => {
@@ -53,8 +99,34 @@ describe('auth', () => {
 
   it('refuses cross-origin state changes', async () => {
     const app = createApp();
-    const r = await app.request('POST', '/api/auth/login', { body: {}, headers: { origin: 'https://evil.example' } });
+    const r = await app.request('POST', '/api/auth/firebase', { body: {}, headers: { origin: 'https://evil.example' } });
     expect(r.status).toBe(403);
+  });
+});
+
+describe('rate limiting', () => {
+  it('limits sign-in attempts per IP, then resets after the window', async () => {
+    const app = createApp();
+    const headers = { 'cf-connecting-ip': '203.0.113.7' };
+    for (let i = 0; i < RATE_LIMITS.auth.limit; i++) {
+      expect((await app.request('POST', '/api/auth/firebase', { body: { idToken: 'x.y.z' }, headers })).status).toBe(401);
+    }
+    const blocked = await app.request('POST', '/api/auth/firebase', { body: { idToken: 'x.y.z' }, headers });
+    expect(blocked.status).toBe(429);
+    expect(blocked.data.code).toBe('rate_limited');
+    // A different IP is unaffected; the same IP recovers after the window.
+    expect((await app.request('POST', '/api/auth/firebase', { body: { idToken: 'x.y.z' }, headers: { 'cf-connecting-ip': '198.51.100.1' } })).status).toBe(401);
+    app.clock.now += RATE_LIMITS.auth.windowMs;
+    expect((await app.request('POST', '/api/auth/firebase', { body: { idToken: 'x.y.z' }, headers })).status).toBe(401);
+  });
+
+  it('stops invite-code guessing', async () => {
+    const app = createApp();
+    const learner = await app.signup('learner', 'Guesser');
+    for (let i = 0; i < RATE_LIMITS.link.limit; i++) {
+      expect((await learner.post('/api/link', { body: { code: `WRONG${i}AA` } })).status).toBe(404);
+    }
+    expect((await learner.post('/api/link', { body: { code: 'WRONGXAA' } })).status).toBe(429);
   });
 });
 

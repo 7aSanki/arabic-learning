@@ -5,6 +5,7 @@ pages_build_output_dir = "dist"
 
 [vars]
 TTS_PROVIDER = "mock"          # "mock" | "google"
+FIREBASE_PROJECT_ID = "arabiclearning-48ab0"
 VAPID_SUBJECT = "mailto:admin@example.com"
 # VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, GOOGLE_TTS_API_KEY are secrets:
 # local -> .dev.vars (gitignored); production -> `wrangler pages secret put NAME`
@@ -24,6 +25,7 @@ bucket_name = "arabic-audio"
 # recording uploads. After enabling R2 and creating the bucket, uncomment it.
 [env.production]
 [env.production.vars]
+FIREBASE_PROJECT_ID = "arabiclearning-48ab0"
 TTS_PROVIDER = "mock"
 VAPID_SUBJECT = "https://arabic-learning-ep9.pages.dev"
 

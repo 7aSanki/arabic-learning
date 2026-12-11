@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@fontsource/amiri": "^5.0.0",
-    "@fontsource/noto-naskh-arabic": "^5.0.0"
+    "@fontsource/noto-naskh-arabic": "^5.0.0",
+    "firebase": "^13.5.0"
   },
   "devDependencies": {
     "vite": "^6.0.0",

@@ -1,9 +1,10 @@
 // API router for Pages Functions. `handle(request, env, deps)` is pure enough to
 // test in Node with a D1/R2 stand-in; deps lets tests inject fetch and the clock.
 import { catalog, getLesson, getItem, breadcrumb } from './catalog.js';
-import { hashPassword, verifyPassword, randomToken, newId, inviteCode, sha256Hex } from './crypto.js';
+import { randomToken, newId, inviteCode, sha256Hex } from './crypto.js';
 import { notify } from './notify.js';
 import { getTtsProvider } from './tts.js';
+import { verifyFirebaseIdToken, TokenError } from './firebase-auth.js';
 
 const DAY = 86_400_000;
 const SESSION_TTL = 30 * DAY;
@@ -12,11 +13,34 @@ export const REVIEW_INTERVALS_DAYS = [1, 3, 7, 14, 30, 60];
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
+}
+
+// Fixed-window rate limit stored in D1, keyed by bucket + client IP (+ user when known).
+export const RATE_LIMITS = {
+  auth: { limit: 20, windowMs: 10 * 60_000 },
+  link: { limit: 10, windowMs: 10 * 60_000 },
+  invite: { limit: 20, windowMs: 60 * 60_000 },
+};
+async function rateLimit(ctx, bucket, extra = '') {
+  const { limit, windowMs } = RATE_LIMITS[bucket];
+  const ip = ctx.request.headers.get('cf-connecting-ip') || 'local';
+  const key = `${bucket}:${ip}:${extra}`;
+  const now = ctx.now();
+  const row = await ctx.env.DB.prepare(
+    `INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)
+     ON CONFLICT (key) DO UPDATE SET
+       count = CASE WHEN rate_limits.reset_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+       reset_at = CASE WHEN rate_limits.reset_at <= ? THEN excluded.reset_at ELSE rate_limits.reset_at END
+     RETURNING count, reset_at`,
+  ).bind(key, now + windowMs, now, now).first();
+  if (row.count > limit) {
+    throw new HttpError(429, `Too many attempts. Try again in ${Math.ceil((row.reset_at - now) / 60_000)} min.`, 'rate_limited');
+  }
 }
 
 const json = (data, status = 200, headers = {}) =>
-  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } });
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 
 async function body(ctx) {
   try { return await ctx.request.json(); } catch { throw new HttpError(400, 'Expected a JSON body'); }
@@ -84,29 +108,42 @@ function summarise(rows, now) {
 
 // ---------------------------------------------------------------- handlers
 
-async function signup(ctx) {
-  const { email, password, name, role } = await body(ctx);
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) throw new HttpError(400, 'Enter a valid email');
-  if (String(password || '').length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
-  if (!['learner', 'mentor'].includes(role)) throw new HttpError(400, 'Role must be learner or mentor');
-  const displayName = String(name || '').trim().slice(0, 80) || cleanEmail.split('@')[0];
-  const exists = await ctx.env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(cleanEmail).first();
-  if (exists) throw new HttpError(409, 'An account with that email already exists');
-  const user = { id: newId(), email: cleanEmail, name: displayName, role };
-  await ctx.env.DB.prepare('INSERT INTO users (id, email, name, role, password_hash, created_at) VALUES (?,?,?,?,?,?)')
-    .bind(user.id, user.email, user.name, user.role, await hashPassword(password), ctx.now()).run();
-  return startSession(ctx, user, 201);
-}
-
-async function login(ctx) {
-  const { email, password } = await body(ctx);
-  const user = await ctx.env.DB.prepare('SELECT * FROM users WHERE email = ?')
-    .bind(String(email || '').trim().toLowerCase()).first();
-  if (!user || !(await verifyPassword(String(password || ''), user.password_hash))) {
-    throw new HttpError(401, 'Email or password is incorrect');
+/**
+ * Exchange a Firebase ID token for our own session cookie.
+ * First sign-in returns { needsProfile: true } until the client sends a role and name.
+ * Email/password accounts must have a verified email.
+ */
+async function firebaseSignIn(ctx) {
+  await rateLimit(ctx, 'auth');
+  const { idToken, role, name } = await body(ctx);
+  let claims;
+  try {
+    claims = await verifyFirebaseIdToken(idToken, ctx.env.FIREBASE_PROJECT_ID, { fetch: ctx.fetch, now: ctx.now });
+  } catch (err) {
+    if (err instanceof TokenError) throw new HttpError(401, `Sign-in could not be verified: ${err.message}`, 'invalid_token');
+    throw err;
   }
-  return startSession(ctx, user);
+  const provider = claims.firebase?.sign_in_provider || 'unknown';
+  const email = String(claims.email || '').trim().toLowerCase();
+  if (!email) throw new HttpError(400, 'Your account has no email address', 'no_email');
+  if (!claims.email_verified) throw new HttpError(403, 'Please verify your email address first', 'email_not_verified');
+
+  const existing = await ctx.env.DB.prepare('SELECT * FROM users WHERE firebase_uid = ?').bind(claims.sub).first();
+  if (existing) {
+    await ctx.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?').bind(existing.id, ctx.now()).run();
+    return startSession(ctx, existing);
+  }
+  const sameEmail = await ctx.env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
+  if (sameEmail) throw new HttpError(409, 'An account with this email already exists. Sign in the way you did before.', 'email_in_use');
+  if (role === undefined) {
+    return json({ needsProfile: true, email, name: claims.name || '' });
+  }
+  if (!['learner', 'mentor'].includes(role)) throw new HttpError(400, 'Role must be learner or mentor');
+  const displayName = String(name || claims.name || '').trim().slice(0, 80) || email.split('@')[0];
+  const user = { id: newId(), email, name: displayName, role };
+  await ctx.env.DB.prepare('INSERT INTO users (id, email, name, role, firebase_uid, auth_provider, created_at) VALUES (?,?,?,?,?,?,?)')
+    .bind(user.id, user.email, user.name, user.role, claims.sub, provider, ctx.now()).run();
+  return startSession(ctx, user, 201);
 }
 
 async function logout(ctx) {
@@ -123,6 +160,7 @@ async function me(ctx) {
 
 async function createInvite(ctx) {
   const mentor = requireUser(ctx, 'mentor');
+  await rateLimit(ctx, 'invite', mentor.id);
   const code = inviteCode();
   const expiresAt = ctx.now() + INVITE_TTL;
   await ctx.env.DB.prepare('INSERT INTO invite_codes (code, mentor_id, created_at, expires_at) VALUES (?,?,?,?)')
@@ -132,6 +170,7 @@ async function createInvite(ctx) {
 
 async function linkWithCode(ctx) {
   const learner = requireUser(ctx, 'learner');
+  await rateLimit(ctx, 'link', learner.id); // invite codes must not be guessable by brute force
   const code = String((await body(ctx)).code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const invite = await ctx.env.DB.prepare('SELECT * FROM invite_codes WHERE code = ?').bind(code).first();
   if (!invite) throw new HttpError(404, 'That invite code does not exist');
@@ -416,6 +455,7 @@ async function health(ctx) {
     lessons: catalog.lessonOrder.length,
     push: Boolean(ctx.env.VAPID_PUBLIC_KEY && ctx.env.VAPID_PRIVATE_KEY),
     tts: getTtsProvider(ctx.env, ctx.fetch).id,
+    firebase: Boolean(ctx.env.FIREBASE_PROJECT_ID),
     bindings: { DB: Boolean(ctx.env.DB), AUDIO: Boolean(ctx.env.AUDIO) },
   });
 }
@@ -423,8 +463,7 @@ async function health(ctx) {
 const ID = '([A-Za-z0-9_.:-]+)';
 const routes = [
   ['GET', /^\/api\/health$/, health],
-  ['POST', /^\/api\/auth\/signup$/, signup],
-  ['POST', /^\/api\/auth\/login$/, login],
+  ['POST', /^\/api\/auth\/firebase$/, firebaseSignIn],
   ['POST', /^\/api\/auth\/logout$/, logout],
   ['GET', /^\/api\/me$/, me],
   ['POST', /^\/api\/invites$/, createInvite],
@@ -466,7 +505,7 @@ export async function handle(request, env, deps = {}) {
     }
     return json({ error: 'Not found' }, 404);
   } catch (err) {
-    if (err instanceof HttpError) return json({ error: err.message }, err.status);
+    if (err instanceof HttpError) return json({ error: err.message, ...(err.code && { code: err.code }) }, err.status);
     console.error(err);
     return json({ error: 'Server error' }, 500);
   }

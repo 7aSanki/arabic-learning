@@ -36,36 +36,119 @@ function page(...children) {
 function errorBox() { return h('div', { class: 'error', role: 'alert' }); }
 
 // ---------------------------------------------------------------- auth
-function authView(mode) {
+// Sign-in goes through Firebase Authentication (Google, or email + password with a
+// verified email). The Firebase ID token is exchanged for our own session cookie.
+let fb = null;
+const loadFirebase = async () => (fb ||= await import('./firebase.js'));
+
+async function finishSignIn(user, profile) {
+  const idToken = await user.getIdToken(true);
+  try {
+    const r = await api('/auth/firebase', { method: 'POST', body: { idToken, ...profile } });
+    if (r.needsProfile) return profileView(user, r);
+  } catch (e) {
+    if (e.code === 'email_not_verified') return verifyView(user);
+    throw e;
+  }
+  await fb.firebaseSignOut(); // our HttpOnly cookie is the session from here on
+  await loadMe();
+  location.hash = '#/';
+  route();
+}
+
+async function authView(mode, initialError) {
+  page(h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Loading sign-in…')));
+  await loadFirebase();
+  const pending = await fb.pendingRedirectUser();
+  if (pending) return finishSignIn(pending).catch(async (e) => { await fb.firebaseSignOut(); authView(mode, e); });
+
   const err = errorBox();
-  const form = h('form', { class: 'card' },
-    h('h1', {}, mode === 'signup' ? 'Create your account' : 'Welcome back'),
-    h('p', { class: 'muted' }, mode === 'signup' ? 'Learn to read Arabic with a mentor beside you.' : 'Sign in to continue where you left off.'),
-    mode === 'signup' && [
-      h('label', { for: 'name' }, 'Your name'), h('input', { id: 'name', name: 'name', autocomplete: 'name', required: true }),
-      h('label', {}, 'I am a'),
-      h('div', { class: 'segmented' },
-        h('input', { type: 'radio', id: 'r-learner', name: 'role', value: 'learner', checked: true }), h('label', { for: 'r-learner' }, 'Learner'),
-        h('input', { type: 'radio', id: 'r-mentor', name: 'role', value: 'mentor' }), h('label', { for: 'r-mentor' }, 'Mentor')),
-    ],
+  const showErr = (e) => { err.textContent = e.message && !e.code?.startsWith?.('auth/') ? e.message : fb.friendlyError(e); };
+  const busy = (btn, on) => { btn.disabled = on; };
+  const signup = mode === 'signup';
+  if (initialError) queueMicrotask(() => showErr(initialError));
+
+  const google = h('button', { class: 'btn block', type: 'button' }, h('span', { 'aria-hidden': 'true', style: { fontWeight: 700, color: '#4285F4' } }, 'G'), 'Continue with Google');
+  google.addEventListener('click', async () => {
+    busy(google, true); err.textContent = '';
+    try { const user = await fb.googleSignIn(); if (user) await finishSignIn(user); }
+    catch (e) { showErr(e); } finally { busy(google, false); }
+  });
+
+  const submit = h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '8px' } }, signup ? 'Create account' : 'Sign in');
+  const form = h('form', {},
+    signup && [h('label', { for: 'name' }, 'Your name'), h('input', { id: 'name', name: 'name', autocomplete: 'name', required: true })],
     h('label', { for: 'email' }, 'Email'), h('input', { id: 'email', name: 'email', type: 'email', autocomplete: 'email', required: true }),
     h('label', { for: 'password' }, 'Password'),
-    h('input', { id: 'password', name: 'password', type: 'password', minlength: 8, required: true, autocomplete: mode === 'signup' ? 'new-password' : 'current-password' }),
-    err,
-    h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '8px' } }, mode === 'signup' ? 'Create account' : 'Sign in'),
-    h('p', { class: 'muted small center', style: { marginTop: '14px' } },
-      mode === 'signup' ? ['Already have an account? ', h('a', { href: '#/login' }, 'Sign in')] : ['New here? ', h('a', { href: '#/signup' }, 'Create an account')]));
+    h('input', { id: 'password', name: 'password', type: 'password', minlength: 8, required: true, autocomplete: signup ? 'new-password' : 'current-password' }),
+    submit);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form));
+    busy(submit, true); err.textContent = '';
     try {
-      await api(`/auth/${mode}`, { method: 'POST', body: f });
-      await loadMe();
-      location.hash = '#/';
-      route();
-    } catch (x) { err.textContent = x.message; }
+      const user = signup ? await fb.emailSignUp(f.email.trim(), f.password, f.name?.trim()) : await fb.emailSignIn(f.email.trim(), f.password);
+      await finishSignIn(user);
+    } catch (x) { showErr(x); } finally { busy(submit, false); }
+  });
+
+  const forgot = h('button', { class: 'btn ghost small', type: 'button', style: { padding: '6px 0' } }, 'Forgot password?');
+  forgot.addEventListener('click', async () => {
+    const email = form.email.value.trim();
+    if (!email) { err.textContent = 'Type your email above first.'; return; }
+    try { await fb.resetPassword(email); err.textContent = ''; forgot.textContent = 'If that account exists, a reset link is on its way.'; }
+    catch (x) { showErr(x); }
+  });
+
+  page(h('div', { class: 'card stack' },
+    h('h1', {}, signup ? 'Create your account' : 'Welcome back'),
+    h('p', { class: 'muted' }, signup ? 'Learn to read Arabic with a mentor beside you.' : 'Sign in to continue where you left off.'),
+    google,
+    h('p', { class: 'muted small center' }, 'or with email'),
+    form, err,
+    !signup && forgot,
+    h('p', { class: 'muted small center', style: { marginTop: '14px' } },
+      signup ? ['Already have an account? ', h('a', { href: '#/login' }, 'Sign in')] : ['New here? ', h('a', { href: '#/signup' }, 'Create an account')])));
+}
+
+function profileView(user, info) {
+  const err = errorBox();
+  const form = h('form', { class: 'card' },
+    h('h1', {}, 'One last step'),
+    h('p', { class: 'muted' }, `Signed in as ${info.email}. How will you use the app?`),
+    h('label', { for: 'pname' }, 'Your name'), h('input', { id: 'pname', name: 'name', value: info.name || user.displayName || '', required: true, autocomplete: 'name' }),
+    h('label', {}, 'I am a'),
+    h('div', { class: 'segmented' },
+      h('input', { type: 'radio', id: 'r-learner', name: 'role', value: 'learner', checked: true }), h('label', { for: 'r-learner' }, 'Learner'),
+      h('input', { type: 'radio', id: 'r-mentor', name: 'role', value: 'mentor' }), h('label', { for: 'r-mentor' }, 'Mentor')),
+    h('p', { class: 'muted small', style: { marginTop: '10px' } }, 'Your role can’t be changed later.'),
+    err,
+    h('button', { class: 'btn primary block', type: 'submit', style: { marginTop: '8px' } }, 'Continue'));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(form));
+    try { await finishSignIn(user, { role: f.role, name: f.name.trim() }); } catch (x) { err.textContent = x.message; }
   });
   page(form);
+}
+
+function verifyView(user) {
+  const msg = h('p', { class: 'muted small' });
+  const done = h('button', { class: 'btn primary block', type: 'button' }, 'I’ve verified my email');
+  done.addEventListener('click', async () => {
+    await user.reload();
+    if (!user.emailVerified) { msg.textContent = 'Not verified yet — open the link in the email, then try again.'; return; }
+    try { await finishSignIn(user); } catch (x) { msg.textContent = x.message; }
+  });
+  const resend = h('button', { class: 'btn ghost block', type: 'button' }, 'Send the email again');
+  resend.addEventListener('click', async () => {
+    try { await fb.resendVerification(user); msg.textContent = 'Sent. Check your inbox and spam folder.'; } catch (x) { msg.textContent = fb.friendlyError(x); }
+  });
+  page(h('div', { class: 'card stack' },
+    h('h1', {}, 'Check your email'),
+    h('p', {}, `We sent a verification link to ${user.email}. Open it, then come back here.`),
+    done, resend, msg,
+    h('button', { class: 'btn ghost small', type: 'button', onclick: async () => { await fb.firebaseSignOut(); authView('login'); } }, 'Use a different account')));
 }
 
 async function loadMe() {
